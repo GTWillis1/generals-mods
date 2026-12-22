@@ -17,6 +17,7 @@ No game files are stored here. Each mod is a script that reads your own installe
 
 | Mod | What it does |
 | --- | --- |
+| `DemoMod` | Adds $100,000 and $250,000 starting-cash choices to Skirmish |
 
 ## Building and playing
 

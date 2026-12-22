@@ -313,6 +313,10 @@ write('Data/INI/PlayerTemplate/DroneGeneral.ini', pt)
 write('Data/INI/ControlBarScheme/DroneGeneral.ini', J(scheme))
 write('Data/INI/Eva.ini', eva)
 write('Data/patch.str', J('%s\n"%s"\nEND' % kv for kv in TEXT.items()))
+sys.path.insert(0, os.path.join(HERE, '..')); import modkit
+for rel, content in modkit.portrait('FactionAmericaDroneGeneral', os.path.join(HERE, 'portrait.png')).items():
+    if isinstance(content, str): write(rel, content); continue
+    os.makedirs(os.path.dirname(os.path.join(STAGE, rel)), exist_ok=True); open(os.path.join(STAGE, rel), 'wb').write(content)
 if os.path.exists(OUT): os.remove(OUT)
 subprocess.run([sys.executable, os.path.join(HERE, '..', 'bigtool.py'), 'pack', STAGE, OUT], check=True)
 print('%d objects, %d buttons, %d command sets, %d voice events -> %s' % (len(new), len(btn), len(cs) + len(extra_sets), n_eva, OUT))

@@ -227,5 +227,6 @@ D, F = 'Data/INI/', '/GLATankGeneral.ini'
 package(HERE, OUT, {D+'Object'+F: new.values(), D+'Object/TechBuildings.ini': add_side('tech', 'GLA', SIDE), D+'Eva.ini': add_side('eva', 'GLA', SIDE),
     D+'CommandSet'+F: all_sets, D+'CommandButton'+F: btn, D+'Science'+F: science, D+'SpecialPower'+F: power, D+'ObjectCreationList'+F: ocl,
     D+'PlayerTemplate'+F: pt, D+'ControlBarScheme'+F: control_bars('GLA', SIDE, P),
+    **portrait('FactionGLATankGeneral', os.path.join(HERE, 'portrait.png')),
     **{'Art/W3D/%s.W3D' % n: d for n, d in MODELS.items()}}, TEXT)
 print('%d objects, %d buttons, %d command sets -> %s' % (len(new), len(btn), len(all_sets), OUT)); print(' '.join(sorted(new)))

@@ -10,6 +10,7 @@ No game files are stored here. Each mod is a script that reads your own installe
 | --- | --- |
 | `bigtool.py` | Lists, extracts and packs `.big` archives |
 | `modkit.py` | Shared helpers: read the game's INI files, clone a faction, check it, pack it |
+| `portraits/` | Draws the loading-screen portraits for the drone and tank generals |
 | `launcher.sh` | Makes a double-click app that starts the game with a mod loaded |
 | one folder per mod | `build.py` plus anything that mod needs |
 

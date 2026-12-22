@@ -3,7 +3,7 @@
 *.big
 stage/
 # Art made from pictures we don't have the rights to share
-CheatGeneral/art/
+HackingGeneral/art/
 __pycache__/
 .DS_Store
 *.log

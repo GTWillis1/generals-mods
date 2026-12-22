@@ -7,6 +7,8 @@ A collapsible cheat panel for skirmish and campaign games, added to the Generals
 
 The patch also adds a windowless self-test (`ModSelfTest.cpp`) that the custom generals are checked with, through `selftest.sh` in the main folder. It keeps the computer from randomly picking a custom general it has no plan for.
 
+Custom generals also get a portrait on the skirmish loading screen: the game looks for a picture named after the faction, such as `FactionAmericaDroneGeneral_Portrait`.
+
 ## Building
 
 Install what the GeneralsX wiki lists for macOS, then:

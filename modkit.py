@@ -1,5 +1,5 @@
 """Shared helpers for building custom Zero Hour generals: read the game's INI files, clone, check, pack."""
-import os, re, shutil, struct, subprocess, sys
+import os, re, shutil, struct, subprocess, sys, zlib
 
 GAME = os.path.expanduser('~/GeneralsX/GeneralsZH')
 MODKIT = os.path.dirname(os.path.abspath(__file__))
@@ -74,6 +74,40 @@ def check(objects, sets, buttons, all_objects, all_sets, all_buttons, prefix):
         pre = re.search(r'^  Prerequisites[^\n]*\n(.*?)^  End', o, re.M | re.S)
         for q in re.findall(r'Object[ \t]*=[ \t]*([^;\n]+)', pre.group(1)) if pre else []:
             for t in q.split(): assert t.startswith(prefix) and t in known_o, ('prerequisite outside faction', o[:50], t)
+
+def read_png(path):
+    """Decode a plain 8-bit RGB or RGBA PNG into (width, height, rows of RGB bytes)."""
+    d = open(path, 'rb').read(); p = 8; data = b''
+    while p < len(d):
+        n, kind = struct.unpack('>I4s', d[p:p+8]); body = d[p+8:p+8+n]; p += 12 + n
+        if kind == b'IHDR':
+            w, h, depth, color, _, _, lace = struct.unpack('>IIBBBBB', body); assert depth == 8 and color in (2, 6) and not lace, path
+        elif kind == b'IDAT': data += body
+    c = 3 if color == 2 else 4; raw = zlib.decompress(data); last = bytearray(w * c); rows = []
+    for y in range(h):
+        f = raw[y * (w * c + 1)]; line = bytearray(raw[y * (w * c + 1) + 1:(y + 1) * (w * c + 1)])
+        for i in range(w * c if f else 0):
+            a = line[i - c] if i >= c else 0; b = last[i]; e = last[i - c] if i >= c else 0
+            if f == 4:
+                pa, pb, pc = abs(b - e), abs(a - e), abs(a + b - 2 * e); add = a if pa <= pb and pa <= pc else b if pb <= pc else e
+            else: add = (a, b, (a + b) // 2)[f - 1]
+            line[i] = (line[i] + add) & 255
+        rows.append(bytes(line) if c == 3 else bytes(v for i, v in enumerate(line) if i % 4 != 3)); last = line
+    return w, h, rows
+
+def portrait(faction, png):
+    """Files that give a faction its loading-screen portrait. The cheats app looks for <faction>_Portrait."""
+    if not os.path.exists(png): print('no portrait: %s is missing' % png); return {}
+    w, h, rows = read_png(png); assert w <= 512 and h <= 512, (w, h)
+    pixels = b''.join(b''.join(bytes((r[i+2], r[i+1], r[i], 255)) for i in range(0, w * 3, 3)) + bytes(4 * (512 - w)) for r in reversed(rows))
+    tga = struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, 512, 512, 32, 8) + bytes(512 * 4 * (512 - h)) + pixels
+    return {'Art/Textures/%s_Portrait.tga' % faction: tga, 'Data/INI/MappedImages/HandCreated/%s.ini' % faction: '''MappedImage %s_Portrait
+  Texture = %s_Portrait.tga
+  TextureWidth = 512
+  TextureHeight = 512
+  Coords = Left:0 Top:0 Right:%d Bottom:%d
+  Status = NONE
+End''' % (faction, faction, w, h)}
 
 def package(folder, out, files, text):
     """files: {path inside the archive: text or list of blocks}; text: {label: string} for the patch.str overlay."""

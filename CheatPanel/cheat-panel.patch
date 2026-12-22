@@ -14,6 +14,38 @@ index a76b387..074e8c2 100644
  	// changePercent format is "-.2 equals 20% cheaper"
  	Real factionModifier = 1 + player->getProductionCostChangePercent( getName() );
  	factionModifier *= player->getProductionCostChangeBasedOnKindOf( m_kindof );
+diff --git a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
+index 89be40b..c7c8738 100644
+--- a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
++++ b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
+@@ -1326,7 +1326,12 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
+ 		else if (pt->getName() == "FactionObserver")
+ 			portrait = nullptr;
+ 		else
+-			DEBUG_CRASH(("Unexpected player template"));
++		{
++			// Local mod: generals added by a mod name their portrait after their faction
++			imageName = pt->getName();
++			imageName.concat( "_Portrait" );
++			portrait = TheMappedImageCollection->findImageByName( imageName );
++		}
+ 
+ 		localName = pt->getDisplayName();
+ 	}
+@@ -1597,7 +1602,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
+ 		else if (pt->getName() == "FactionObserver")
+ 			portrait = nullptr;
+ 		else
+-			DEBUG_CRASH(("Unexpected player template"));
++		{
++			// Local mod: generals added by a mod name their portrait after their faction
++			imageName = pt->getName();
++			imageName.concat( "_Portrait" );
++			portrait = TheMappedImageCollection->findImageByName( imageName );
++		}
+ 
+ 		localName = pt->getDisplayName();
+ 	}
 diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
 index e1c466c..142561d 100644
 --- a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
@@ -635,10 +667,10 @@ index 0000000..a9cd2fb
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..370ce5a
+index 0000000..744cdc0
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,515 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -669,10 +701,12 @@ index 0000000..370ce5a
 +#include "Common/Team.h"
 +#include "Common/ThingFactory.h"
 +#include "Common/ThingTemplate.h"
++#include "Common/Upgrade.h"
 +#include "GameClient/ControlBar.h"
 +#include "GameClient/Drawable.h"
 +#include "GameClient/GameClient.h"
 +#include "GameClient/GameText.h"
++#include "GameClient/Image.h"
 +#include "GameClient/MapUtil.h"
 +#include "GameLogic/Damage.h"
 +#include "GameLogic/GameLogic.h"
@@ -680,6 +714,7 @@ index 0000000..370ce5a
 +#include "GameLogic/Weapon.h"
 +#include "GameLogic/Module/AIUpdate.h"
 +#include "GameLogic/Module/BodyModule.h"
++#include "GameLogic/Module/SpecialPowerModule.h"
 +#include "GameNetwork/GameInfo.h"
 +
 +namespace
@@ -734,6 +769,7 @@ index 0000000..370ce5a
 +	}
 +}
 +
++std::vector<ObjectID> s_targets;
 +ObjectID s_boneCheckID = INVALID_ID;
 +int s_boneCheckStage = 0;
 +const char *s_crateName = nullptr;
@@ -742,6 +778,67 @@ index 0000000..370ce5a
 +	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 +		if (obj->getTemplate()->getName() == s_crateName)
 +			out.push_back( obj->getID() );
++}
++
++std::vector<std::string> splitList( const char *text )
++{
++	std::vector<std::string> out;
++	std::string list = text ? text : "";
++	for (size_t at = 0; at < list.size(); )
++	{
++		size_t end = list.find( ',', at );
++		if (end == std::string::npos)
++			end = list.size();
++		out.push_back( list.substr( at, end - at ) );
++		at = end + 1;
++	}
++	return out;
++}
++
++/// Every worker the command center offers should be buildable, and should have buildings of its own to put up.
++void checkWorkers( Object *cc, Player *player )
++{
++	const CommandSet *set = TheControlBar->findCommandSet( cc->getCommandSetString() );
++	Int workers = 0;
++	for (Int i = 0; set && i < MAX_COMMANDS_PER_SET; ++i)
++	{
++		const CommandButton *button = set->getCommandButton( i );
++		if (!button || !button->getThingTemplate() || button->getCommandType() != GUI_COMMAND_UNIT_BUILD)
++			continue;
++		const char *name = button->getThingTemplate()->getName().str();
++		const CanMakeType can = TheBuildAssistant->canMakeUnit( cc, button->getThingTemplate() );
++		Coord3D pos = *cc->getPosition();
++		pos.x -= 150.0f + 25.0f * workers;
++		pos.y -= 200.0f;
++		Object *worker = spawn( name, pos, player );
++		const CommandSet *plans = worker ? TheControlBar->findCommandSet( worker->getCommandSetString() ) : nullptr;
++		Int now = 0, total = 0;
++		Bool center = FALSE;
++		for (Int j = 0; plans && j < MAX_COMMANDS_PER_SET; ++j)
++		{
++			const CommandButton *plan = plans->getCommandButton( j );
++			if (!plan || !plan->getThingTemplate() || plan->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT)
++				continue;
++			++total;
++			const CanMakeType ok = TheBuildAssistant->canMakeUnit( worker, plan->getThingTemplate() );
++			if (ok == CANMAKE_NO_PREREQ)
++				continue;
++			++now;
++			if (plan->getThingTemplate()->isKindOf( KINDOF_COMMANDCENTER ))
++				center = TRUE;
++		}
++		REPORT( "%s worker %s canMake=%d plans=%d open now=%d command center=%d", can == CANMAKE_OK && now > 1 && center ? "ok  " : "FAIL", name, (int)can, total, now, (int)center );
++		++workers;
++	}
++	REPORT( "workers offered: %d", workers );
++}
++
++struct PowerOwner { const SpecialPowerTemplate *power; Object *owner; };
++void findPowerOwner( Object *obj, void *data )
++{
++	PowerOwner *find = (PowerOwner *)data;
++	if (!find->owner && obj->getSpecialPowerModule( find->power ))
++		find->owner = obj;
 +}
 +
 +void startSkirmish( const std::string &faction )
@@ -834,6 +931,11 @@ index 0000000..370ce5a
 +				REPORT( "computer player: %s skirmishAI=%d", p->getPlayerTemplate()->getName().str(), (int)p->isSkirmishAIPlayer() );
 +		}
 +
++		AsciiString portrait = player->getPlayerTemplate()->getName();
++		portrait.concat( "_Portrait" );
++		const Image *face = TheMappedImageCollection->findImageByName( portrait );
++		REPORT( "%s portrait %s %dx%d", face ? "ok  " : "FAIL", portrait.str(), face ? face->getImageWidth() : 0, face ? face->getImageHeight() : 0 );
++
 +		Object *cc = player->findNaturalCommandCenter();
 +		if (!cc)
 +		{
@@ -860,6 +962,15 @@ index 0000000..370ce5a
 +			++made;
 +		}
 +		REPORT( "made %d object types", made );
++		// more of anything the test needs, such as power plants
++		Int extras = 0;
++		for (const std::string &name : splitList( getenv( "GX_SELFTEST_EXTRA" ) ))
++		{
++			Coord3D pos = *cc->getPosition();
++			pos.x += 90.0f * extras++;
++			pos.y -= 330.0f;
++			spawn( name.c_str(), pos, player );
++		}
 +		step = 2;
 +		startFrame = frame;
 +	}
@@ -896,29 +1007,59 @@ index 0000000..370ce5a
 +
 +		const char *power = getenv( "GX_SELFTEST_POWER" );
 +		const char *sciences = getenv( "GX_SELFTEST_SCIENCES" );
-+		if (sciences)
++		for (const std::string &name : splitList( sciences ))
 +		{
-+			std::string list = sciences;
-+			for (size_t at = 0; at < list.size(); )
-+			{
-+				size_t end = list.find( ',', at );
-+				if (end == std::string::npos)
-+					end = list.size();
-+				const std::string name = list.substr( at, end - at );
-+				const ScienceType science = TheScienceStore->getScienceFromInternalName( name.c_str() );
-+				REPORT( "science %s granted=%d", name.c_str(), science != SCIENCE_INVALID ? (int)player->grantScience( science ) : -1 );
-+				at = end + 1;
-+			}
++			const ScienceType science = TheScienceStore->getScienceFromInternalName( name.c_str() );
++			REPORT( "science %s granted=%d", name.c_str(), science != SCIENCE_INVALID ? (int)player->grantScience( science ) : -1 );
 +		}
-+		if (power)
++		for (const std::string &name : splitList( getenv( "GX_SELFTEST_UPGRADES" ) ))
 +		{
-+			const SpecialPowerTemplate *tmpl = TheSpecialPowerStore->findSpecialPowerTemplate( power );
-+			Coord3D target = *cc->getPosition();
-+			target.x += 250.0f;
-+			target.y += 350.0f;
-+			if (tmpl)
-+				cc->doSpecialPowerAtLocation( tmpl, &target, INVALID_ANGLE, 0, TRUE );
-+			REPORT( "%s fired %s", tmpl ? "ok  " : "FAIL", power );
++			const UpgradeTemplate *upgrade = TheUpgradeCenter->findUpgrade( name.c_str() );
++			if (upgrade)
++				player->addUpgrade( upgrade, UPGRADE_STATUS_COMPLETE );
++			REPORT( "%s upgrade %s", upgrade ? "ok  " : "FAIL", name.c_str() );
++		}
++		for (const std::string &name : splitList( getenv( "GX_SELFTEST_HAS_SCIENCES" ) ))
++		{
++			const ScienceType science = TheScienceStore->getScienceFromInternalName( name.c_str() );
++			REPORT( "%s now has %s", science != SCIENCE_INVALID && player->hasScience( science ) ? "ok  " : "FAIL", name.c_str() );
++		}
++		if (getenv( "GX_SELFTEST_WORKERS" ))
++			checkWorkers( cc, player );
++
++		// powers: NAME fires at the ground beside an enemy tank and building, NAME@unit fires at the tank itself
++		Coord3D target = *cc->getPosition();
++		target.x += 250.0f;
++		target.y += 350.0f;
++		Player *enemy = nullptr;
++		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++			if (ThePlayerList->getNthPlayer( i )->isSkirmishAIPlayer())
++				enemy = ThePlayerList->getNthPlayer( i );
++		const std::vector<std::string> powers = splitList( power );
++		if (enemy && getenv( "GX_SELFTEST_TARGETS" ))
++			for (const std::string &name : splitList( getenv( "GX_SELFTEST_TARGETS" ) ))
++			{
++				Coord3D pos = target;
++				pos.x += 45.0f * s_targets.size();
++				if (Object *obj = spawn( name.c_str(), pos, enemy ))
++					s_targets.push_back( obj->getID() );
++			}
++		for (std::string name : powers)
++		{
++			const Bool atUnit = name.find( "@unit" ) != std::string::npos;
++			name = name.substr( 0, name.find( '@' ) );
++			PowerOwner find = { TheSpecialPowerStore->findSpecialPowerTemplate( name.c_str() ), nullptr };
++			if (find.power)
++				player->iterateObjects( findPowerOwner, &find );
++			Object *victim = atUnit && !s_targets.empty() ? TheGameLogic->findObjectByID( s_targets[0] ) : nullptr;
++			if (find.owner && atUnit && victim)
++				find.owner->doSpecialPowerAtObject( find.power, victim, 0, TRUE );
++			else if (find.owner && !atUnit)
++				find.owner->doSpecialPowerAtLocation( find.power, &target, INVALID_ANGLE, 0, TRUE );
++			REPORT( "%s fired %s from %s, science held=%d, building disabled=%d", find.owner && !find.owner->isDisabled() && (!atUnit || victim) ? "ok  " : "FAIL", name.c_str(),
++				find.owner ? find.owner->getTemplate()->getName().str() : "nothing",
++				find.power ? (int)(find.power->getRequiredScience() == SCIENCE_INVALID || player->hasScience( find.power->getRequiredScience() )) : -1,
++				find.owner ? (int)find.owner->isDisabled() : -1 );
 +		}
 +		if (salvager && s_crateName)
 +		{
@@ -977,6 +1118,15 @@ index 0000000..370ce5a
 +		else if (hurtID != INVALID_ID)
 +			REPORT( "FAIL repair target gone" );
 +
++		for (ObjectID id : s_targets)
++		{
++			Object *obj = TheGameLogic->findObjectByID( id );
++			if (obj)
++				REPORT( "target %s: owner %s, disabled=%d, health %.0f/%.0f", obj->getTemplate()->getName().str(),
++					obj->getControllingPlayer() == player ? "ME" : "enemy", (int)obj->isDisabled(), obj->getBodyModule()->getHealth(), obj->getBodyModule()->getMaxHealth() );
++			else
++				REPORT( "target %d destroyed", (int)id );
++		}
 +		if (salvager)
 +			REPORT( "%s scrap test finished at level %d", salvageStage == 2 ? "ok  " : "FAIL", salvageStage );
 +

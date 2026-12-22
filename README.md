@@ -1,1 +1,32 @@
 # generals-mods
+
+Mods for *Command & Conquer: Generals – Zero Hour*, played on a Mac through [GeneralsX](https://github.com/fbraz3/GeneralsX).
+
+No game files are stored here. Each mod is a script that reads your own installed copy of the game and builds a `.big` archive from it.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `bigtool.py` | Lists, extracts and packs `.big` archives |
+| `modkit.py` | Shared helpers: read the game's INI files, clone a faction, check it, pack it |
+| `launcher.sh` | Makes a double-click app that starts the game with a mod loaded |
+| one folder per mod | `build.py` plus anything that mod needs |
+
+## Mods
+
+| Mod | What it does |
+| --- | --- |
+
+## Building and playing
+
+You need Python 3 and the Zero Hour files in `~/GeneralsX/GeneralsZH`.
+
+```bash
+python3 DroneGeneral/build.py
+./launcher.sh DroneGeneral "Drone General"
+```
+
+Mods change the game's rules, so online and LAN games only work if everyone has the same mod loaded.
+
+*Command & Conquer: Generals* belongs to Electronic Arts. This is an unofficial fan project.

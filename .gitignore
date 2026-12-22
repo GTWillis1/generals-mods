@@ -1,0 +1,9 @@
+# Built archives and staging folders hold data copied from the game, which belongs to EA.
+# Rebuild them from your own copy with each mod's build.py.
+*.big
+stage/
+# Art made from pictures we don't have the rights to share
+CheatGeneral/art/
+__pycache__/
+.DS_Store
+*.log

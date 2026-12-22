@@ -133,10 +133,14 @@ Doesn't build an army. He steals yours.
 
 - **Server Farm** ($2,000, limit 3): earns $20 every 3 seconds and houses 6 hackers
 - **Blue Screen** ($5,000 superweapon, every 6:00): shuts down vehicles and enemy buildings in a huge area for 60 seconds. Power plants keep running, and his own vehicles are not safe
+- **Lag Spike** ($1,000): defense tower that freezes nearby enemy vehicles every 8 seconds. The heavier the tank, the longer it stays frozen. Does no damage, and needs power
+- **Phishing Site** ($600, limit 5): looks like a Server Farm but is a trap. When destroyed it explodes and disables vehicles and buildings around it for 20 seconds, including your own vehicles
 
-**New power**
+**New powers**
 
 - **Backdoor** (every 4:00, first promotion): takes over one enemy unit for good
+- **Copy-Paste** (every 5:00, third-rank promotion): drops copies of 2 Paladins, 2 Marauders and an Overlord
+- **Wallhack** (every 3:00, Propaganda Center): shows everything the enemy can see for 30 seconds
 
 **Server Farm upgrades ($2,500 each)**
 
@@ -151,7 +155,7 @@ Doesn't build an army. He steals yours.
 
 **Not available from his own dozer**
 
-- Overlord, Dragon Tank, Inferno Cannon, Nuke Cannon, Helix, Nuclear Missile, Black Lotus
+- Overlord, Dragon Tank, Inferno Cannon, Nuke Cannon, Helix, Nuclear Missile, Black Lotus, Speaker Tower
 
 Folder: [`HackingGeneral`](HackingGeneral)
 

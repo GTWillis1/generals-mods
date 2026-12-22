@@ -1,0 +1,43 @@
+{
+  "order": 5,
+  "name": "Chaos Mode",
+  "kind": "mode",
+  "icon": "tornado",
+  "environment": {
+    "GX_CHAOS": "1"
+  },
+  "summary": "Something random happens every 90 seconds",
+  "features": [
+    [
+      "How it works",
+      [
+        "Works in any Skirmish, and together with Survival Mode",
+        "The first event comes after 2 minutes. A bar at the top counts down to the next one",
+        "Every base is treated the same, yours included"
+      ]
+    ],
+    [
+      "Good surprises",
+      [
+        "**Crates**: 5 crates of cash or promotions around each base",
+        "**Free tanks**: 3 for everyone",
+        "**Payday**: $5,000 for everyone",
+        "**General's Point** for everyone",
+        "**Basic training**: every unit goes up a rank",
+        "**Good as new**: everything is fully repaired"
+      ]
+    ],
+    [
+      "Bad surprises",
+      [
+        "**Airstrike** on every base",
+        "**Artillery** on every base",
+        "**EMP** on every command center",
+        "**Blackout**: no power for 30 seconds",
+        "**Tax day**: everyone loses a quarter of their cash",
+        "**Ambush**: rebels appear outside every base",
+        "**Traitors**: one unit from each army switches sides"
+      ]
+    ]
+  ]
+}

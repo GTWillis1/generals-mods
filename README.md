@@ -3,7 +3,8 @@
 Mods for *Command & Conquer: Generals – Zero Hour*, played on a Mac through [GeneralsX](https://github.com/fbraz3/GeneralsX).
 
 - **Three new generals**: [USA Drone General](#usa-drone-general), [GLA Tank General](#gla-tank-general) and [China Hacking General](#china-hacking-general)
-- **Two extras**: [Starting Cash](#starting-cash) and an in-game [Cheat Panel](#cheat-panel)
+- **Two game modes**: [Survival](#survival-mode) and [Chaos](#chaos-mode)
+- **Three extras**: [Starting Cash](#starting-cash), [Custom Missions](#custom-missions) and an in-game [Cheat Panel](#cheat-panel)
 - **One launcher**: tick the mods you want and press Play
 
 No game files are stored here. Each mod is a script that reads your own installed copy of the game and builds a `.big` archive from it.
@@ -13,7 +14,8 @@ No game files are stored here. Each mod is a script that reads your own installe
 Open **Generals Mod Launcher**, tick any mix of mods, and press **Play**. It merges your picks, starts the game, and remembers your choices for next time.
 
 - New generals are under their own names in the Skirmish army list. Only you can play them; the computer never picks one.
-- With only Starting Cash ticked, or nothing at all, the launcher starts the regular game app. Everything else uses the modded one.
+- Survival and Chaos change every Skirmish while they are ticked. Replays of those games won't play back correctly.
+- With nothing ticked, or only Starting Cash and Custom Missions, the launcher starts the regular game app. Everything else uses the modded one.
 - Mods change the game's rules, so online and LAN games only work if everyone has the same mods loaded.
 
 ## Mods
@@ -99,6 +101,37 @@ Hold your base against endless, growing waves.
 - A bar at the top shows the next wave, the attackers left and your best wave so far
 
 Folder: [`Survival`](Survival)
+
+### Chaos Mode
+
+Something random happens every 90 seconds.
+
+**How it works**
+
+- Works in any Skirmish, and together with Survival Mode
+- The first event comes after 2 minutes. A bar at the top counts down to the next one
+- Every base is treated the same, yours included
+
+**Good surprises**
+
+- **Crates**: 5 crates of cash or promotions around each base
+- **Free tanks**: 3 for everyone
+- **Payday**: $5,000 for everyone
+- **General's Point** for everyone
+- **Basic training**: every unit goes up a rank
+- **Good as new**: everything is fully repaired
+
+**Bad surprises**
+
+- **Airstrike** on every base
+- **Artillery** on every base
+- **EMP** on every command center
+- **Blackout**: no power for 30 seconds
+- **Tax day**: everyone loses a quarter of their cash
+- **Ambush**: rebels appear outside every base
+- **Traitors**: one unit from each army switches sides
+
+Folder: [`Chaos`](Chaos)
 
 ### USA Drone General
 

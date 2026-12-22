@@ -1,0 +1,30 @@
+{
+  "order": 9,
+  "name": "Mission: Zero Day",
+  "kind": "mission",
+  "icon": "terminal",
+  "map": "Zero Day",
+  "requires": [
+    "CustomMissions",
+    "HackingGeneral"
+  ],
+  "summary": "Break in, take down a firewall, hijack a superweapon",
+  "features": [
+    [
+      "How to play",
+      [
+        "Tick it, press Play, then pick Solo Play, Custom Mission, Zero Day",
+        "Needs Custom Missions and the China Hacking General. The launcher ticks both for you",
+        "Easy, Normal and Hard change your funds, the counterattacks and how soon the Particle Cannon fires"
+      ]
+    ],
+    [
+      "The mission",
+      [
+        "**Break in**: sneak Zero Day past the Patriots and take over an American outpost, guards included",
+        "**Bring down the firewall**: build up and take out three guarded nodes while Cyber Command counterattacks and aims its Particle Cannon at you. Each node pays $3,000 and a promotion",
+        "**Root access**: storm the main base, capture the Particle Cannon and see who it points at next"
+      ]
+    ]
+  ]
+}

@@ -138,7 +138,7 @@ index c36256e..04528cb 100644
  
 diff --git a/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h b/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h
 new file mode 100644
-index 0000000..ebc267f
+index 0000000..9a6ee98
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h
 @@ -0,0 +1,40 @@
@@ -179,7 +179,7 @@ index 0000000..ebc267f
 +/// True when this enemy unit or building should stand completely still.
 +Bool CheatIsFrozen( const Object *obj );
 +
-+void CheatPanelTestPress( const char *button );	///< for ModSelfTest: "enemy", "faster" or "slower"
++void CheatPanelTestPress( const char *button );	///< for ModSelfTest: "panel", "enemy", "faster" or "slower"
 +
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Include/GameClient/ModGameModes.h b/GeneralsMD/Code/GameEngine/Include/GameClient/ModGameModes.h
@@ -308,7 +308,7 @@ index b31ce35..087dbbd 100644
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
 new file mode 100644
-index 0000000..b9deb2e
+index 0000000..a4a5630
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
 @@ -0,0 +1,578 @@
@@ -883,7 +883,7 @@ index 0000000..b9deb2e
 +void CheatPanelTestPress( const char *button )
 +{
 +	const std::string name = button;
-+	pressButton( name == "enemy" ? CHEAT_ENEMY_AI : name == "faster" ? CHEAT_FASTER : CHEAT_SLOWER );
++	pressButton( name == "panel" ? CHEAT_TAB : name == "enemy" ? CHEAT_ENEMY_AI : name == "faster" ? CHEAT_FASTER : CHEAT_SLOWER );
 +	AsciiString label;
 +	label.translate( buttonLabel( name == "enemy" ? CHEAT_ENEMY_AI : CHEAT_FASTER ) );
 +	fprintf( stderr, "[SELFTEST] pressed %s: button now says '%s'\n", button, label.str() );
@@ -1699,10 +1699,10 @@ index 0000000..ba87c40
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..de65921
+index 0000000..e31506d
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,1045 @@
+@@ -0,0 +1,1051 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -2314,7 +2314,11 @@ index 0000000..de65921
 +			lookUntil = frame + 45;
 +		}
 +		else if (what == "picture")
++		{
++			const Coord3D at = TheTacticalView->getPosition();
++			REPORT( "camera at %d,%d", (int)at.x, (int)at.y );
 +			picture();
++		}
 +		else if (what == "save")
 +		{
 +			const SaveResult result = TheGameState->saveGame( "selftest.sav", UnicodeString( L"selftest" ), SAVE_FILE_TYPE_NORMAL );
@@ -2326,6 +2330,8 @@ index 0000000..de65921
 +			REPORT( "saved, code %d; loaded, code %d, now at frame %d", (int)result.saveCode, (int)code, (int)TheGameLogic->getFrame() );
 +			return;
 +		}
++		else if (what == "press")
++			CheatPanelTestPress( a );
 +		else if (what == "wipe")
 +			player->iterateObjects( killBuilding, nullptr );
 +		else if (!obj)

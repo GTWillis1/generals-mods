@@ -4,10 +4,11 @@ Mods for *Command & Conquer: Generals – Zero Hour*, played on a Mac through [G
 
 - **Three new generals**: [USA Drone General](#usa-drone-general), [GLA Tank General](#gla-tank-general) and [China Hacking General](#china-hacking-general)
 - **Two game modes**: [Survival](#survival-mode) and [Chaos](#chaos-mode)
+- **A solo mission**: [Zero Day](#mission-zero-day), for the hacking general
 - **Three extras**: [Starting Cash](#starting-cash), [Custom Missions](#custom-missions) and an in-game [Cheat Panel](#cheat-panel)
 - **One launcher**: tick the mods you want and press Play
 
-No game files are stored here. Each mod is a script that reads your own installed copy of the game and builds a `.big` archive from it.
+No game files are stored here. Each mod is a script that reads your own installed copy of the game and builds a `.big` archive or a mission map from it.
 
 ## Playing
 
@@ -15,6 +16,7 @@ Open **Generals Mod Launcher**, tick any mix of mods, and press **Play**. It mer
 
 - New generals are under their own names in the Skirmish army list. Only you can play them; the computer never picks one.
 - Survival and Chaos change every Skirmish while they are ticked. Replays of those games won't play back correctly.
+- Zero Day is under Solo Play, Custom Mission while it is ticked. Unticking it and pressing Play takes it out of the game again.
 - With nothing ticked, or only Starting Cash and Custom Missions, the launcher starts the regular game app. Everything else uses the modded one.
 - Mods change the game's rules, so online and LAN games only work if everyone has the same mods loaded.
 
@@ -240,6 +242,24 @@ Doesn't build an army. He steals yours.
 
 Folder: [`HackingGeneral`](HackingGeneral)
 
+### Mission: Zero Day
+
+Break in, take down a firewall, hijack a superweapon.
+
+**How to play**
+
+- Tick it, press Play, then pick Solo Play, Custom Mission, Zero Day
+- Needs Custom Missions and the China Hacking General. The launcher ticks both for you
+- Easy, Normal and Hard change your funds, the counterattacks and how soon the Particle Cannon fires
+
+**The mission**
+
+- **Break in**: sneak Zero Day past the Patriots and take over an American outpost, guards included
+- **Bring down the firewall**: build up and take out three guarded nodes while Cyber Command counterattacks and aims its Particle Cannon at you. Each node pays $3,000 and a promotion
+- **Root access**: storm the main base, capture the Particle Cannon and see who it points at next
+
+Folder: [`ZeroDay`](ZeroDay)
+
 <!-- /mods -->
 
 ## Setting up
@@ -263,6 +283,7 @@ The launcher builds each mod the first time you use it.
 | `launcher/` | The launcher app |
 | `combine.py` | Merges several mods into one, and writes the feature list above |
 | `modkit.py`, `w3dkit.py`, `bigtool.py` | Shared helpers for INI files, 3D models and `.big` archives |
+| `mapkit.py` | Reads and writes `.map` files: players, objects and scripts |
 | `portraits/` | Draws the portraits for the drone and tank generals |
 | `selftest.sh` | Plays a windowless match to check a mod |
 

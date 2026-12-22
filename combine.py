@@ -5,9 +5,10 @@ The game loads whole files, so two mods that each ship their own copy of the sam
 This puts every mod's changes into one shared copy.
 
 Usage: combine.py OUT.big MOD [MOD...]     merge mods (folder names); builds any that are missing or out of date
+       combine.py --missions [MOD ...]     put these missions in the game's Maps folder and take out the others from here
        combine.py --readme                 rewrite the feature list in README.md from the mod.json files
 """
-import json, os, subprocess, sys
+import json, os, shutil, subprocess, sys
 from modkit import MODKIT, GAME, add_side, read_big
 
 EVA, TECH, TEXT = 'data\\ini\\eva.ini', 'data\\ini\\object\\techbuildings.ini', 'data\\patch.str'
@@ -50,6 +51,22 @@ def write_big(path, files):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True); tmp = path + '.part'
     open(tmp, 'wb').write(b'BIGF' + struct.pack('<I', at) + struct.pack('>II', len(names), head) + index + body); os.replace(tmp, path)
 
+MAPS, MARK = os.path.expanduser('~/Library/Application Support/GeneralsX/GeneralsZH/Maps'), 'made-by-generals-mods.txt'
+def missions(chosen):
+    """A mission needs its general loaded, so it is only in the game's list while it is ticked. Folders without our mark are never touched."""
+    for mod in mods():
+        if info(mod)['kind'] != 'mission': continue
+        name = info(mod)['map']; there = os.path.join(MAPS, name); ours = os.path.exists(os.path.join(there, MARK))
+        if os.path.exists(there) and not ours:
+            if mod in chosen: raise SystemExit('There is already a map called "%s" in %s, and it is not from this launcher.' % (name, MAPS))
+            continue
+        if mod in chosen:
+            os.makedirs(there, exist_ok=True)     # marked first, so a build that stops halfway can still be redone or removed
+            open(os.path.join(there, MARK), 'w').write('The mod launcher made this folder and removes it when the mission is unticked.\n')
+            r = subprocess.run([sys.executable, os.path.join(MODKIT, mod, 'build.py'), MAPS], capture_output=True, text=True)
+            if r.returncode: raise SystemExit('Could not build %s:\n%s' % (mod, r.stderr.strip()[-600:]))
+        elif ours: shutil.rmtree(there)
+
 def readme():
     out = []
     for m in mods():
@@ -61,5 +78,6 @@ def readme():
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--readme']: readme()
+    elif sys.argv[1:2] == ['--missions']: missions(sys.argv[2:])
     elif len(sys.argv) < 3: raise SystemExit(__doc__)
     else: write_big(sys.argv[1], combine(sys.argv[2:])); print('combined %s -> %s' % (', '.join(sys.argv[2:]), sys.argv[1]))

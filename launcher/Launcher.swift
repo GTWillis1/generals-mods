@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 struct Mod: Identifiable {
-    let id: String, name: String, summary: String, kind: String, icon: String, order: Int, portrait: NSImage?, environment: [String: String]
+    let id: String, name: String, summary: String, kind: String, icon: String, order: Int, portrait: NSImage?, environment: [String: String], requires: [String]
     let features: [(title: String, items: [String])]
 }
 
@@ -25,7 +25,7 @@ enum Game {
                 guard f.count == 2, let t = f[0] as? String, let i = f[1] as? [String] else { return nil }; return (t, i) }
             let picture = (j["portrait"] as? String).flatMap { NSImage(contentsOfFile: "\(folder)/\(name)/\($0)") }
             return Mod(id: name, name: title, summary: j["summary"] as? String ?? "", kind: j["kind"] as? String ?? "tweak", icon: j["icon"] as? String ?? "puzzlepiece",
-                       order: j["order"] as? Int ?? 99, portrait: picture, environment: j["environment"] as? [String: String] ?? [:], features: features)
+                       order: j["order"] as? Int ?? 99, portrait: picture, environment: j["environment"] as? [String: String] ?? [:], requires: j["requires"] as? [String] ?? [], features: features)
         }.sorted { ($0.order, $0.name) < ($1.order, $1.name) }
     }
 
@@ -37,20 +37,23 @@ enum Game {
     /// Merges the chosen mods and works out how to start the game. Slow the first time, so call it off the main thread.
     static func prepare(_ chosen: [Mod]) throws -> Launch {
         // the cheat panel and the game modes are part of the modded game itself, so there is nothing to merge for them
-        let files = chosen.filter { $0.kind != "engine" && $0.kind != "mode" }, cheats = chosen.contains { $0.kind == "engine" }
+        let files = chosen.filter { ["tweak", "general"].contains($0.kind) }, missions = chosen.filter { $0.kind == "mission" }, cheats = chosen.contains { $0.kind == "engine" }
         // custom generals need the modded game for their portraits, and so the computer never picks them at random
         let app = chosen.contains { $0.kind != "tweak" } ? modded : normal
         guard FileManager.default.fileExists(atPath: app) else { throw fail("The game app is missing:\n\(app)") }
         var arguments: [String] = []
-        if !files.isEmpty {
-            guard let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].first(where: FileManager.default.isExecutableFile) else { throw fail("Python 3 is needed to merge mods, and it isn't installed.") }
+        let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"].first(where: FileManager.default.isExecutableFile)
+        if python == nil && !(files.isEmpty && missions.isEmpty) { throw fail("Python 3 is needed to merge mods, and it isn't installed.") }
+        func combine(_ arguments: [String]) throws {
+            guard let python else { return }
             let p = Process(), pipe = Pipe()
-            p.executableURL = URL(fileURLWithPath: python); p.arguments = ["\(folder)/combine.py", output] + files.map(\.id)
+            p.executableURL = URL(fileURLWithPath: python); p.arguments = ["\(folder)/combine.py"] + arguments
             p.standardError = pipe; p.standardOutput = FileHandle.nullDevice
             try p.run(); let message = pipe.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
             guard p.terminationStatus == 0 else { throw fail("The mods couldn't be merged.\n\n" + String(decoding: message, as: UTF8.self).suffix(700)) }
-            arguments = ["-mod", output]
         }
+        try combine(["--missions"] + missions.map(\.id))   // also takes out missions that are no longer ticked
+        if !files.isEmpty { try combine([output] + files.map(\.id)); arguments = ["-mod", output] }
         var environment = chosen.reduce(into: [String: String]()) { $0.merge($1.environment) { a, _ in a } }
         if app == modded && !cheats { environment["GX_HIDE_CHEATS"] = "1" }
         return Launch(app: app, arguments: arguments, environment: environment)
@@ -73,6 +76,10 @@ enum Game {
     @Published var busy = false
     @Published var problem: String?
     init() { chosen = Set(UserDefaults.standard.stringArray(forKey: "chosen") ?? []) }
+    /// Ticking a mission ticks what it needs, and unticking something it needs unticks the mission.
+    func set(_ mod: Mod, _ on: Bool) {
+        chosen = on ? chosen.union([mod.id] + mod.requires) : chosen.subtracting([mod.id] + mods.filter { $0.requires.contains(mod.id) }.map(\.id))
+    }
     var picked: [Mod] { mods.filter { chosen.contains($0.id) } }
 
     func play() {
@@ -88,7 +95,7 @@ enum Game {
 
 struct Row: View {
     let mod: Mod; @ObservedObject var model: Model
-    var on: Binding<Bool> { Binding(get: { model.chosen.contains(mod.id) }, set: { if $0 { model.chosen.insert(mod.id) } else { model.chosen.remove(mod.id) } }) }
+    var on: Binding<Bool> { Binding(get: { model.chosen.contains(mod.id) }, set: { model.set(mod, $0) }) }
     var isOpen: Bool { model.open == mod.id }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -144,11 +151,11 @@ struct Main: View {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
         let args = CommandLine.arguments, model = Model()
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Generals Mod Launcher"; window.contentView = NSHostingView(rootView: Main(model: model)); window.center(); window.isReleasedWhenClosed = false
         if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 {   // draws the window to a file, for checking the layout
             if args.count > i + 2 { model.open = args[i + 2] }
-            window.setContentSize(NSSize(width: 580, height: args.count > i + 2 ? 900 : 680)); window.orderBack(nil)
+            window.setContentSize(NSSize(width: 580, height: args.count > i + 2 ? 900 : 740)); window.orderBack(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { let v = self.window.contentView!, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1])); exit(0) }
             return
         }
@@ -163,7 +170,7 @@ struct Main: View {
     @MainActor static func main() async {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--play") ?? args.firstIndex(of: "--dry-run") {   // no window: play the named mods, or just say what would run
-            let names = Set(args[(i + 1)...]), picks = Game.loadMods().filter { names.contains($0.id) }
+            let mods = Game.loadMods(), asked = Set(args[(i + 1)...]), names = asked.union(mods.filter { asked.contains($0.id) }.flatMap(\.requires)), picks = mods.filter { names.contains($0.id) }
             do { let l = try Game.prepare(picks); print(l.app, l.arguments, l.environment); if args[i] == "--play" { try await Game.start(l) } } catch { print("problem:", error.localizedDescription); exit(1) }
             exit(0)
         }

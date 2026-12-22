@@ -1,0 +1,23 @@
+{
+  "order": 3,
+  "name": "Custom Missions",
+  "kind": "tweak",
+  "icon": "map",
+  "summary": "Adds the Custom Mission button to the Solo Play menu",
+  "features": [
+    [
+      "Main menu",
+      [
+        "Custom Mission sits under Skirmish in the Solo Play menu",
+        "Lists the missions in your own Maps folder, with a choice of difficulty"
+      ]
+    ],
+    [
+      "Adding missions",
+      [
+        "Put each mission in its own folder inside `~/Library/Application Support/GeneralsX/GeneralsZH/Maps`, such as `My Mission/My Mission.map`",
+        "The list is empty until you add one. Skirmish maps don't show up here"
+      ]
+    ]
+  ]
+}

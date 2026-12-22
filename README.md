@@ -59,6 +59,22 @@ A collapsible panel of cheats during skirmish and campaign games.
 
 Folder: [`CheatPanel`](CheatPanel)
 
+### Custom Missions
+
+Adds the Custom Mission button to the Solo Play menu.
+
+**Main menu**
+
+- Custom Mission sits under Skirmish in the Solo Play menu
+- Lists the missions in your own Maps folder, with a choice of difficulty
+
+**Adding missions**
+
+- Put each mission in its own folder inside `~/Library/Application Support/GeneralsX/GeneralsZH/Maps`, such as `My Mission/My Mission.map`
+- The list is empty until you add one. Skirmish maps don't show up here
+
+Folder: [`CustomMissions`](CustomMissions)
+
 ### USA Drone General
 
 Fights with cheap, tough machines and has little use for infantry.

@@ -22,6 +22,7 @@ No game files are stored here. Each mod is a script that reads your own installe
 | `CheatPanel` | In-game cheat panel, built into a separate copy of the game app |
 | `DroneGeneral` | USA Drone General: Guardian and Repair Drones, armed Sentries, Drone Drop power |
 | `GLATankGeneral` | GLA Tank General: Scavenger tank that changes with scrap, Scrap Drop power |
+| `HackingGeneral` | China Hacking General: trains every general's workers, Backdoor steals units, Server Farm steals powers, Blue Screen superweapon |
 
 ## Building and playing
 

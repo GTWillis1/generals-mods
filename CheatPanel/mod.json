@@ -1,0 +1,37 @@
+{
+  "order": 2,
+  "name": "Cheat Panel",
+  "kind": "engine",
+  "summary": "A collapsible panel of cheats during skirmish and campaign games",
+  "features": [
+    [
+      "One-click actions",
+      [
+        "Add $100,000",
+        "Finish every building under construction",
+        "Reveal the map",
+        "Add a General's Point",
+        "Unlock all promotions",
+        "Promote the selected units",
+        "Destroy the selected units"
+      ]
+    ],
+    [
+      "Switches",
+      [
+        "God Mode",
+        "One-Hit Kills",
+        "Instant Build",
+        "Free Build",
+        "No Cooldowns",
+        "Health Bars"
+      ]
+    ],
+    [
+      "Good to know",
+      [
+        "Never appears in online games or replays"
+      ]
+    ]
+  ]
+}

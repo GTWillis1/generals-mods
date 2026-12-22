@@ -1,0 +1,44 @@
+{
+  "order": 4,
+  "name": "GLA Tank General",
+  "kind": "general",
+  "base": "GLA",
+  "side": "GLATankGeneral",
+  "faction": "FactionGLATankGeneral",
+  "portrait": "portrait.png",
+  "summary": "Rolls over the enemy with armor built from battlefield scrap",
+  "features": [
+    [
+      "New unit",
+      [
+        "**Scavenger Tank** ($850, 450 health): its gun improves twice as it collects scrap, ending with an Overlord-class gun. It has its own model, and the turret changes at each scrap level"
+      ]
+    ],
+    [
+      "New power",
+      [
+        "**Scrap Drop** (every 3:00, three levels): scatters 4, 7 or 10 crates of scrap anywhere. The scrap lasts about 90 seconds"
+      ]
+    ],
+    [
+      "Stronger",
+      [
+        "**Marauder**: needs no promotion, costs $750 instead of $800, and has 550 health instead of 500",
+        "**Scorpion**: $500 instead of $600"
+      ]
+    ],
+    [
+      "Weaker",
+      [
+        "**Rebel**: $200 instead of $150",
+        "**RPG Trooper**: $400 instead of $300"
+      ]
+    ],
+    [
+      "Not available",
+      [
+        "Angry Mob, Rocket Buggy, SCUD Launcher, Bomb Truck, Rebel Ambush"
+      ]
+    ]
+  ]
+}

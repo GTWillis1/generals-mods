@@ -1,0 +1,44 @@
+{
+  "order": 3,
+  "name": "USA Drone General",
+  "kind": "general",
+  "base": "America",
+  "side": "AmericaDroneGeneral",
+  "faction": "FactionAmericaDroneGeneral",
+  "portrait": "portrait.png",
+  "summary": "Fights with cheap, tough machines and has little use for infantry",
+  "features": [
+    [
+      "New units",
+      [
+        "**Guardian Drone** ($800, 380 health): unmanned light tank, strong against vehicles",
+        "**Repair Drone** ($600, 200 health): repairs nearby ground vehicles by 10 health a second"
+      ]
+    ],
+    [
+      "New power",
+      [
+        "**Drone Drop** (every 4:00, three levels): flies in 2 Sentry Drones, then 2 Sentries and 1 Guardian, then 3 Sentries and 2 Guardians"
+      ]
+    ],
+    [
+      "Stronger",
+      [
+        "**Sentry Drone**: comes armed, costs $700 instead of $800, and has 400 health instead of 300"
+      ]
+    ],
+    [
+      "Weaker",
+      [
+        "**Ranger**: $300 instead of $225, with 25% less health",
+        "**Missile Defender**: $400 instead of $300, with 25% less health"
+      ]
+    ],
+    [
+      "Not available",
+      [
+        "Crusader, Paladin, Microwave Tank, Ambulance, Paradrop"
+      ]
+    ]
+  ]
+}

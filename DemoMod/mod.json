@@ -1,0 +1,14 @@
+{
+  "order": 1,
+  "name": "Starting Cash",
+  "kind": "tweak",
+  "summary": "More starting cash choices in Skirmish",
+  "features": [
+    [
+      "Skirmish setup",
+      [
+        "Adds $100,000 and $250,000 to the starting cash menu"
+      ]
+    ]
+  ]
+}

@@ -203,10 +203,10 @@ index b31ce35..087dbbd 100644
  
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
 new file mode 100644
-index 0000000..a9cd2fb
+index 0000000..ba11075
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,461 @@
 +// FILE: CheatPanel.cpp ////////////////////////////////////////////////////////////////////////////
 +// Local mod: collapsible in-game cheat panel for skirmish and campaign games.
 +///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -217,6 +217,7 @@ index 0000000..a9cd2fb
 +
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 +
++#include <cstdlib>
 +#include <vector>
 +
 +#include "Common/AcademyStats.h"
@@ -283,7 +284,9 @@ index 0000000..a9cd2fb
 +//-------------------------------------------------------------------------------------------------
 +Bool cheatsAllowed()
 +{
-+	return TheGameLogic && ThePlayerList && ThePlayerList->getLocalPlayer()
++	// the mod launcher sets this when mods are wanted without the cheats
++	static const Bool hidden = getenv( "GX_HIDE_CHEATS" ) != nullptr;
++	return !hidden && TheGameLogic && ThePlayerList && ThePlayerList->getLocalPlayer()
 +		&& (TheGameLogic->isInSkirmishGame() || TheGameLogic->isInSinglePlayerGame())
 +		&& !TheGameLogic->isInMultiplayerGame()
 +		&& !TheGameLogic->isInReplayGame()

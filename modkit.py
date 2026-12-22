@@ -41,14 +41,15 @@ def stats(body, **kw):
     return body
 def names(items, kind): return {re.match(r'%s[ \t]+(\S+)' % kind, i).group(1) for i in items}
 
-def add_side(text_kind, side_from, side_to):
+def add_side(text_kind, side_from, side_to, text=None):
+    """Teach Eva.ini ('eva') or TechBuildings.ini ('tech') about a new side. Pass text to add to an already changed copy."""
     if text_kind == 'eva':
         out, n = re.subn(r'(^[ \t]*SideSounds[^\n]*\n[ \t]*Side[ \t]*=[ \t]*)%s([ \t]*\n.*?^[ \t]*End[^\n]*\n)' % side_from,
-                         lambda m: m.group(0) + '\n' + m.group(1) + side_to + m.group(2), ini('Eva.ini'), flags=re.M | re.S)
+                         lambda m: m.group(0) + '\n' + m.group(1) + side_to + m.group(2), text or ini('Eva.ini'), flags=re.M | re.S)
         assert n > 10, n
     else:
         out, n = re.subn(r'^([ \t]*FactionOCL[ \t]*=[ \t]*Faction:)%s([ \t]+OCL:\S+[^\n]*\n)' % side_from,
-                         lambda m: m.group(0) + m.group(1) + side_to + m.group(2), ini('Object\\TechBuildings.ini'), flags=re.M)
+                         lambda m: m.group(0) + m.group(1) + side_to + m.group(2), text or ini('Object\\TechBuildings.ini'), flags=re.M)
         assert n >= 1, n
     return out
 

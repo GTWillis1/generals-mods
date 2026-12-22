@@ -55,9 +55,16 @@ A collapsible panel of cheats during skirmish and campaign games.
 - No Cooldowns
 - Health Bars
 
+**Enemy and game speed**
+
+- **Enemy: Not Thinking** stops the computer from building, training and planning attacks. Units already out still fight and gather
+- **Enemy: Frozen** also stops every enemy unit and building from moving or shooting while you carry on
+- **Faster** and **Slower** change the game speed during play, from a quarter to eight times normal
+
 **Good to know**
 
 - Never appears in online games or replays
+- Loading a saved game wakes a paused enemy up again
 
 Folder: [`CheatPanel`](CheatPanel)
 

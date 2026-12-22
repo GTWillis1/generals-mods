@@ -1,0 +1,37 @@
+{
+  "order": 4,
+  "name": "Survival Mode",
+  "kind": "mode",
+  "icon": "shield.lefthalf.filled",
+  "environment": {
+    "GX_SURVIVAL": "1"
+  },
+  "summary": "Hold your base against endless, growing waves",
+  "features": [
+    [
+      "How to play",
+      [
+        "Start any Skirmish with at least one computer opponent. Opponents lose their bases and send the waves instead",
+        "You have 3 minutes to build, then a wave comes every 75 seconds until your base falls",
+        "Computer players on your team keep their bases and fight beside you"
+      ]
+    ],
+    [
+      "Waves",
+      [
+        "25 kinds of attacker from all three factions, unlocked as the waves go on",
+        "Themed waves: Infantry Rush, Mixed Assault, Fast Attack, Tank Column, Siege Party, Air Raid and Everything",
+        "Every 5th wave brings a giant boss: Warlord, Big Red, Old Glory or Burnout, tougher each time",
+        "Attackers arrive as veterans from wave 8, elites from 15 and heroes from 22"
+      ]
+    ],
+    [
+      "Rewards and difficulty",
+      [
+        "Each wave pays you and your allies $600 or more, rising with every wave",
+        "Easy opponents send smaller waves and Hard ones bigger. More opponents also mean bigger waves",
+        "A bar at the top shows the next wave, the attackers left and your best wave so far"
+      ]
+    ]
+  ]
+}

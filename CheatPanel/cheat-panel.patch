@@ -59,23 +59,55 @@ index e1c466c..142561d 100644
  		result.m_decal = TheProjectedShadowManager->addDecal(&decalInfo);
  		if (result.m_decal)
  		{
+diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
+index 7d54f61..47c937c 100644
+--- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
++++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
+@@ -2173,6 +2173,10 @@ void W3DDisplay::step()
+ 
+ //DECLARE_PERF_TIMER(BigAssRenderLoop)
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++extern Bool g_modSelfTestPicture;	///< set by the automated mod check when it wants a screenshot
++#endif
++
+ // W3DDisplay::draw ===========================================================
+ /** Draw the entire W3D Display */
+ //=============================================================================
+@@ -2490,6 +2494,14 @@ AGAIN:
+ 				}
+ #endif
+ 				// render is all done!
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++				// the picture only exists while the frame is being drawn
++				if (g_modSelfTestPicture)
++				{
++					g_modSelfTestPicture = FALSE;
++					takeScreenShot( SCREENSHOT_JPEG, DEFAULT_JPEG_QUALITY );
++				}
++#endif
+ 				WW3D::End_Render();
+ 			}
+ 			else
 diff --git a/GeneralsMD/Code/GameEngine/CMakeLists.txt b/GeneralsMD/Code/GameEngine/CMakeLists.txt
-index a9b06a5..ee1ce3d 100644
+index a9b06a5..424d673 100644
 --- a/GeneralsMD/Code/GameEngine/CMakeLists.txt
 +++ b/GeneralsMD/Code/GameEngine/CMakeLists.txt
-@@ -189,6 +189,7 @@ set(GAMEENGINE_SRC
+@@ -189,6 +189,8 @@ set(GAMEENGINE_SRC
  #    Include/GameClient/HotKey.h
  #    Include/GameClient/Image.h
  #    Include/GameClient/IMEManager.h
 +    Include/GameClient/CheatPanel.h
++    Include/GameClient/ModGameModes.h
      Include/GameClient/InGameUI.h
  #    Include/GameClient/Keyboard.h
      Include/GameClient/KeyDefs.h
-@@ -785,6 +786,8 @@ set(GAMEENGINE_SRC
+@@ -785,6 +787,9 @@ set(GAMEENGINE_SRC
  #    Source/GameClient/GUI/WindowLayout.cpp
  #    Source/GameClient/GUI/WindowVideoManager.cpp
  #    Source/GameClient/GUI/WinInstanceData.cpp
 +    Source/GameClient/GUI/CheatPanel.cpp
++    Source/GameClient/GUI/ModGameModes.cpp
 +    Source/GameClient/GUI/ModSelfTest.cpp
      Source/GameClient/InGameUI.cpp
  #    Source/GameClient/Input/Keyboard.cpp
@@ -136,6 +168,32 @@ index 0000000..8915c7a
 +Bool CheatIsOneHitKill( const Object *victim, const Object *damager );
 +
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameClient/ModGameModes.h b/GeneralsMD/Code/GameEngine/Include/GameClient/ModGameModes.h
+new file mode 100644
+index 0000000..2f5aad2
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Include/GameClient/ModGameModes.h
+@@ -0,0 +1,20 @@
++// FILE: ModGameModes.h ////////////////////////////////////////////////////////////////////////////
++// Local mod: Survival and Chaos modes for skirmish games, switched on by the mod launcher through
++// the GX_SURVIVAL and GX_CHAOS environment variables. Never active in multiplayer or replays.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#pragma once
++
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++
++class Player;
++
++void ModModesLogicUpdate();		///< call once at the start of every logic frame
++void ModModesHudUpdate();			///< create, refresh or hide the status strip; call once per UI update
++void ModModesReset();					///< forget the current game; call when a game ends
++
++/// True for the computer players that send the waves in Survival. They have no base, so they can't be
++/// beaten the normal way and must not be run by the normal computer player.
++Bool ModModesIsHorde( Player *player );
++
++#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
 index fbd741d..c288059 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
@@ -172,10 +230,18 @@ index fbd741d..c288059 100644
  	}
  }
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
-index 8ce91fe..bbccb77 100644
+index 8ce91fe..ee5206c 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
-@@ -407,6 +407,9 @@ void Player::init(const PlayerTemplate* pt)
+@@ -71,6 +71,7 @@
+ #include "Common/BitFlagsIO.h"
+ #include "Common/SpecialPower.h"
+ 
++#include "GameClient/ModGameModes.h"
+ #include "GameClient/ControlBar.h"
+ #include "GameClient/Drawable.h"
+ #include "GameClient/Eva.h"
+@@ -407,6 +408,9 @@ void Player::init(const PlayerTemplate* pt)
  
  #if defined(RTS_DEBUG)
  	m_DEMO_ignorePrereqs = FALSE;
@@ -185,6 +251,18 @@ index 8ce91fe..bbccb77 100644
  	m_DEMO_freeBuild = FALSE;
  #endif
  
+@@ -668,7 +672,11 @@ void Player::addToPriorityBuildList(AsciiString templateName, Coord3D *pos, Real
+ //=============================================================================
+ void Player::update()
+ {
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	if (m_ai && !ModModesIsHorde( this ))
++#else
+ 	if (m_ai)
++#endif
+ 		m_ai->update();
+ 
+ 	// Allow the teams this player owns to update themselves.
 diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp
 index b31ce35..087dbbd 100644
 --- a/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp
@@ -668,12 +746,819 @@ index 0000000..ba11075
 +}
 +
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModGameModes.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModGameModes.cpp
+new file mode 100644
+index 0000000..ba87c40
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModGameModes.cpp
+@@ -0,0 +1,801 @@
++// FILE: ModGameModes.cpp //////////////////////////////////////////////////////////////////////////
++// Local mod: Survival and Chaos modes for skirmish games.
++//
++// Everything is timed from the game's own frame counter: wave 7 always comes at the same moment. That
++// way nothing extra has to go into saved games, and a loaded game carries on with the right wave.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
++
++#include "GameClient/ModGameModes.h"
++
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
++
++#include "Common/AudioEventRTS.h"
++#include "Common/Energy.h"
++#include "Common/GameAudio.h"
++#include "Common/GlobalData.h"
++#include "Common/Money.h"
++#include "Common/Player.h"
++#include "Common/PlayerList.h"
++#include "Common/PlayerTemplate.h"
++#include "Common/Radar.h"
++#include "Common/RandomValue.h"
++#include "Common/Team.h"
++#include "Common/ThingFactory.h"
++#include "Common/ThingTemplate.h"
++#include "GameClient/Color.h"
++#include "GameClient/Display.h"
++#include "GameClient/Drawable.h"
++#include "GameClient/Gadget.h"
++#include "GameClient/GadgetPushButton.h"
++#include "GameClient/GameWindow.h"
++#include "GameClient/GameWindowManager.h"
++#include "GameClient/GlobalLanguage.h"
++#include "GameClient/InGameUI.h"
++#include "GameLogic/ExperienceTracker.h"
++#include "GameLogic/GameLogic.h"
++#include "GameLogic/Object.h"
++#include "GameLogic/ObjectCreationList.h"
++#include "GameLogic/PartitionManager.h"
++#include "GameLogic/TerrainLogic.h"
++#include "GameLogic/Weapon.h"
++#include "GameLogic/Module/AIUpdate.h"
++#include "GameLogic/Module/BodyModule.h"
++
++namespace
++{
++
++// tests can speed the clock up; a normal game never does
++const Int s_faster = getenv( "GX_SELFTEST" ) && getenv( "GX_SELFTEST_FASTER" ) ? atoi( getenv( "GX_SELFTEST_FASTER" ) ) : 1;
++
++// ---- balance ------------------------------------------------------------------------------------
++const Int WAVE_FIRST_SECONDS = 180 / s_faster;
++const Int WAVE_EVERY_SECONDS = 75 / s_faster;
++constexpr Int BOSS_EVERY = 5;
++constexpr Int HORDE_LIMIT = 90;				// most attackers alive at once, to keep the game smooth
++const Int CHAOS_FIRST_SECONDS = 120 / s_faster;
++const Int CHAOS_EVERY_SECONDS = 90 / s_faster;
++
++Int waveBudget( Int wave ) { return 1200 + 600 * (wave - 1) + 45 * wave * wave; }
++Int waveReward( Int wave ) { return 500 + 100 * wave; }
++
++enum WaveClass { INFANTRY = 1, LIGHT = 2, TANKS = 4, SIEGE = 8, AIR = 16 };
++struct WaveUnit { const char *name; Int cost; Int firstWave; Int type; };
++const WaveUnit s_units[] =
++{
++	{ "GLAInfantryRebel",								150,	1,	INFANTRY },
++	{ "ChinaInfantryRedguard",					150,	1,	INFANTRY },
++	{ "GLAInfantryTunnelDefender",			300,	2,	INFANTRY },
++	{ "AmericaInfantryRanger",					225,	2,	INFANTRY },
++	{ "ChinaInfantryTankHunter",				300,	3,	INFANTRY },
++	{ "AmericaInfantryMissileDefender",	300,	4,	INFANTRY },
++	{ "GLAInfantryTerrorist",						200,	5,	INFANTRY },
++	{ "GLAVehicleTechnical",						500,	2,	LIGHT },
++	{ "AmericaVehicleHumvee",						700,	3,	LIGHT },
++	{ "GLAVehicleToxinTruck",						600,	4,	LIGHT },
++	{ "GLAVehicleQuadCannon",						700,	5,	LIGHT },
++	{ "ChinaTankGattling",							800,	6,	LIGHT },
++	{ "GLATankScorpion",								600,	3,	TANKS },
++	{ "ChinaTankBattleMaster",					800,	5,	TANKS },
++	{ "AmericaTankCrusader",						900,	6,	TANKS },
++	{ "ChinaTankDragon",								800,	7,	TANKS },
++	{ "GLATankMarauder",								1000,	8,	TANKS },
++	{ "AmericaTankPaladin",							1100,	10,	TANKS },
++	{ "ChinaTankOverlord",							2000,	13,	TANKS },
++	{ "ChinaVehicleInfernoCannon",			900,	8,	SIEGE },
++	{ "GLAVehicleRocketBuggy",					900,	9,	SIEGE },
++	{ "AmericaVehicleTomahawk",					1200,	11,	SIEGE },
++	{ "GLAVehicleScudLauncher",					1500,	14,	SIEGE },
++	{ "AmericaVehicleComanche",					1500,	10,	AIR },
++	{ "ChinaVehicleHelix",							1500,	12,	AIR },
++};
++
++struct WaveTheme { const WideChar *name; Int types; Int firstWave; };
++const WaveTheme s_themes[] =
++{
++	{ L"Infantry Rush",		INFANTRY,								1 },
++	{ L"Mixed Assault",		INFANTRY | LIGHT | TANKS,	2 },
++	{ L"Fast Attack",			LIGHT,									4 },
++	{ L"Tank Column",			TANKS,									5 },
++	{ L"Siege Party",			SIEGE | INFANTRY,				9 },
++	{ L"Air Raid",				AIR | LIGHT,						11 },
++	{ L"Everything",			INFANTRY | LIGHT | TANKS | SIEGE | AIR,	14 },
++};
++
++struct Boss { const char *unit; const WideChar *name; Real health; };
++const Boss s_bosses[] =
++{
++	{ "GLATankMarauder",			L"Warlord",				3.0f },
++	{ "ChinaTankOverlord",		L"Big Red",				2.5f },
++	{ "AmericaTankPaladin",		L"Old Glory",			6.0f },
++	{ "ChinaTankDragon",			L"Burnout",				10.0f },
++};
++
++// ---- state that is safe to lose when a saved game is loaded ---------------------------------------
++GameWindow *s_strip = nullptr;
++Int s_stripWidth = 0;
++Int s_stripHeight = 0;
++Int s_bestWave = -1;
++Int s_lastEvent = -1;
++
++const Bool s_survival = getenv( "GX_SURVIVAL" ) != nullptr;
++const Bool s_chaos = getenv( "GX_CHAOS" ) != nullptr;
++const Bool s_testing = getenv( "GX_SELFTEST" ) != nullptr;
++
++#define NOTE(...) do { if (s_testing) { fprintf( stderr, "[SELFTEST] " __VA_ARGS__ ); fputc( '\n', stderr ); fflush( stderr ); } } while (0)
++
++//-------------------------------------------------------------------------------------------------
++Bool modesAllowed()
++{
++	return (s_survival || s_chaos) && TheGameLogic && ThePlayerList && ThePlayerList->getLocalPlayer()
++		&& TheGameLogic->isInSkirmishGame() && !TheGameLogic->isInMultiplayerGame()
++		&& !TheGameLogic->isInReplayGame() && !TheGameLogic->isInShellGame();
++}
++
++//-------------------------------------------------------------------------------------------------
++/// How many times something has happened by now, if it first happens after 'first' seconds and then repeats.
++Int countBy( UnsignedInt frame, Int first, Int every )
++{
++	const Int seconds = (Int)(frame / LOGICFRAMES_PER_SECOND);
++	return seconds < first ? 0 : 1 + (seconds - first) / every;
++}
++
++Int secondsUntilNext( UnsignedInt frame, Int first, Int every )
++{
++	return first + every * countBy( frame, first, every ) - (Int)(frame / LOGICFRAMES_PER_SECOND);
++}
++
++Bool happensNow( UnsignedInt frame, Int first, Int every )
++{
++	return frame % LOGICFRAMES_PER_SECOND == 0 && (Int)(frame / LOGICFRAMES_PER_SECOND) >= first
++		&& ((Int)(frame / LOGICFRAMES_PER_SECOND) - first) % every == 0;
++}
++
++//-------------------------------------------------------------------------------------------------
++void announce( const UnicodeString &text )
++{
++	TheInGameUI->messageNoFormat( text );
++	static AudioEventRTS sound( "GUIMessageReceived" );
++	TheAudio->addAudioEvent( &sound );
++	NOTE( "say: %ls", text.str() );
++}
++
++//-------------------------------------------------------------------------------------------------
++void collect( Object *obj, void *data )
++{
++	if (!obj->isEffectivelyDead() && !obj->isDestroyed() && !obj->isKindOf( KINDOF_PROJECTILE ))
++		static_cast<std::vector<Object *> *>( data )->push_back( obj );
++}
++
++std::vector<Object *> objectsOf( Player *player )
++{
++	std::vector<Object *> all;
++	player->iterateObjects( collect, &all );
++	return all;
++}
++
++/// Something that fights or works, as opposed to parachutes, crates, mines and other bits and pieces.
++Bool isUnit( const Object *obj )
++{
++	return obj->getAIUpdateInterface() && !obj->isKindOf( KINDOF_STRUCTURE )
++		&& (obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_VEHICLE ));
++}
++
++Bool areEnemies( Player *a, Player *b ) { return a->getRelationship( b->getDefaultTeam() ) == ENEMIES; }
++
++//-------------------------------------------------------------------------------------------------
++/// The real players, without the civilians and other helpers every map has.
++std::vector<Player *> fighters()
++{
++	std::vector<Player *> all;
++	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++	{
++		Player *p = ThePlayerList->getNthPlayer( i );
++		if (p && (p == ThePlayerList->getLocalPlayer() || p->isSkirmishAIPlayer()) && !p->isPlayerObserver())
++			all.push_back( p );
++	}
++	return all;
++}
++
++std::vector<Player *> hordePlayers()
++{
++	std::vector<Player *> all;
++	for (Player *p : fighters())
++		if (ModModesIsHorde( p ))
++			all.push_back( p );
++	return all;
++}
++
++/// Everyone who still has a base, with a building to aim things at.
++struct Base { Player *player; Object *center; };
++std::vector<Base> bases()
++{
++	std::vector<Base> all;
++	for (Player *p : fighters())
++	{
++		if (ModModesIsHorde( p ))
++			continue;
++		Object *center = p->findNaturalCommandCenter();
++		for (Object *obj : objectsOf( p ))
++			if (!center && obj->isKindOf( KINDOF_STRUCTURE ) && obj->isKindOf( KINDOF_MP_COUNT_FOR_VICTORY ))
++				center = obj;
++		if (center)
++			all.push_back( { p, center } );
++	}
++	return all;
++}
++
++//-------------------------------------------------------------------------------------------------
++Coord3D nearby( const Coord3D &where, Real minRadius, Real maxRadius )
++{
++	FindPositionOptions options;
++	options.flags = FPF_CLEAR_CELLS_ONLY;
++	options.minRadius = minRadius;
++	options.maxRadius = maxRadius;
++	Coord3D found;
++	return ThePartitionManager->findPositionAround( &where, &options, &found ) ? found : where;
++}
++
++//-------------------------------------------------------------------------------------------------
++Object *spawnAt( const char *name, const Coord3D &where, Team *team )
++{
++	const ThingTemplate *tmpl = TheThingFactory->findTemplate( name, FALSE );
++	if (!tmpl)
++	{
++		NOTE( "FAIL no template %s", name );
++		return nullptr;
++	}
++	Object *obj = TheThingFactory->newObject( tmpl, team );
++	if (obj)
++		obj->setPosition( &where );
++	return obj;
++}
++
++//-------------------------------------------------------------------------------------------------
++void promoteTo( Object *obj, VeterancyLevel level )
++{
++	ExperienceTracker *tracker = obj->getExperienceTracker();
++	if (tracker && tracker->isTrainable() && tracker->getVeterancyLevel() < level)
++		tracker->setVeterancyLevel( level );
++}
++
++//-------------------------------------------------------------------------------------------------
++Object *nearestEnemy( Player *player, const Coord3D &from )
++{
++	Object *best = nullptr;
++	Real bestDistance = 0.0f;
++	for (Player *p : fighters())
++	{
++		if (p == player || !areEnemies( player, p ))
++			continue;
++		for (Object *obj : objectsOf( p ))
++		{
++			if (!obj->isKindOf( KINDOF_STRUCTURE ) && !isUnit( obj ))
++				continue;
++			const Real dx = obj->getPosition()->x - from.x, dy = obj->getPosition()->y - from.y;
++			// buildings first: an attack-moving unit fights whatever gets in its way anyhow
++			const Real distance = (dx * dx + dy * dy) * (obj->isKindOf( KINDOF_STRUCTURE ) ? 1.0f : 9.0f);
++			if (!best || distance < bestDistance)
++			{
++				best = obj;
++				bestDistance = distance;
++			}
++		}
++	}
++	return best;
++}
++
++void sendToAttack( Object *obj )
++{
++	AIUpdateInterface *ai = obj->getAIUpdateInterface();
++	const Object *target = ai ? nearestEnemy( obj->getControllingPlayer(), *obj->getPosition() ) : nullptr;
++	if (target)
++		ai->aiAttackMoveToPosition( target->getPosition(), NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
++}
++
++// ---- survival -----------------------------------------------------------------------------------
++
++/// Where a horde player would have had its base.
++Coord3D startPosition( Player *player )
++{
++	AsciiString name;
++	name.format( "Player_%d_Start", player->getMpStartIndex() + 1 );
++	if (const Waypoint *way = TheTerrainLogic->getWaypointByName( name ))
++		return *way->getLocation();
++
++	// no start marker: come from the corner farthest from the player
++	Region3D extent;
++	TheTerrainLogic->getExtent( &extent );
++	Coord3D home = { 0.0f, 0.0f, 0.0f };
++	if (Object *center = ThePlayerList->getLocalPlayer()->findNaturalCommandCenter())
++		home = *center->getPosition();
++	Coord3D corner;
++	corner.x = home.x < (extent.lo.x + extent.hi.x) / 2 ? extent.hi.x - 150.0f : extent.lo.x + 150.0f;
++	corner.y = home.y < (extent.lo.y + extent.hi.y) / 2 ? extent.hi.y - 150.0f : extent.lo.y + 150.0f;
++	corner.z = TheTerrainLogic->getGroundHeight( corner.x, corner.y );
++	return corner;
++}
++
++AsciiString bestWavePath()
++{
++	AsciiString path = TheGlobalData->getPath_UserData();
++	path.concat( "SurvivalBest.txt" );
++	return path;
++}
++
++Int bestWave()
++{
++	if (s_bestWave < 0)
++	{
++		s_bestWave = 0;
++		if (FILE *file = fopen( bestWavePath().str(), "r" ))
++		{
++			if (fscanf( file, "%d", &s_bestWave ) != 1)
++				s_bestWave = 0;
++			fclose( file );
++		}
++	}
++	return s_bestWave;
++}
++
++void recordWave( Int wave )
++{
++	if (wave <= bestWave())
++		return;
++	s_bestWave = wave;
++	if (FILE *file = fopen( bestWavePath().str(), "w" ))
++	{
++		fprintf( file, "%d\n", wave );
++		fclose( file );
++	}
++}
++
++Int countHorde()
++{
++	Int alive = 0;
++	for (Player *p : hordePlayers())
++		for (Object *obj : objectsOf( p ))
++			if (isUnit( obj ))
++				++alive;
++	return alive;
++}
++
++/// The horde has no base of its own, only the waves.
++void clearHordeBases()
++{
++	const std::vector<Player *> horde = hordePlayers();
++	for (Player *p : horde)
++		for (Object *obj : objectsOf( p ))
++			TheGameLogic->destroyObject( obj );
++
++	UnicodeString text;
++	if (horde.empty())
++		text = L"Survival needs at least one computer opponent";
++	else
++		text.format( L"SURVIVAL: the first wave comes in %d minutes. Build your defenses!", WAVE_FIRST_SECONDS / 60 );
++	announce( text );
++}
++
++void spawnWave( Int wave )
++{
++	const std::vector<Player *> horde = hordePlayers();
++	if (horde.empty())
++		return;
++
++	// surviving the last wave pays for the next defenses, for you and your allies
++	const Int reward = wave > 1 ? waveReward( wave - 1 ) : 0;
++	if (reward > 0)
++		for (Player *p : fighters())
++			if (!ModModesIsHorde( p ))
++				p->getMoney()->deposit( reward );
++	recordWave( wave - 1 );
++
++	const Bool bossWave = wave % BOSS_EVERY == 0;
++	std::vector<const WaveTheme *> themes;
++	for (const WaveTheme &theme : s_themes)
++		if (wave >= theme.firstWave)
++			themes.push_back( &theme );
++	const WaveTheme &theme = *themes[ GameLogicRandomValue( 0, (Int)themes.size() - 1 ) ];
++	std::vector<const WaveUnit *> units;
++	Int cheapest = 1000000;
++	for (const WaveUnit &unit : s_units)
++		if (wave >= unit.firstWave && (theme.types & unit.type))
++		{
++			units.push_back( &unit );
++			cheapest = std::min( cheapest, unit.cost );
++		}
++
++	const Boss &boss = s_bosses[ (wave / BOSS_EVERY - 1 + ARRAY_SIZE( s_bosses )) % ARRAY_SIZE( s_bosses ) ];
++	const VeterancyLevel level = wave >= 22 ? LEVEL_HEROIC : wave >= 15 ? LEVEL_ELITE : wave >= 8 ? LEVEL_VETERAN : LEVEL_REGULAR;
++	Int room = HORDE_LIMIT - countHorde();
++	Int made = 0;
++
++	for (size_t h = 0; h < horde.size(); ++h)
++	{
++		// more opponents mean a bigger wave, but not a whole extra wave each
++		const GameDifficulty difficulty = horde[ h ]->getPlayerDifficulty();
++		Real budget = waveBudget( wave ) * (1.0f + 0.4f * (horde.size() - 1)) / horde.size();
++		budget *= difficulty == DIFFICULTY_EASY ? 0.6f : difficulty == DIFFICULTY_HARD ? 1.5f : 1.0f;
++		const Coord3D start = startPosition( horde[ h ] );
++		NOTE( "%s starts from %.0f,%.0f", horde[ h ]->getPlayerTemplate()->getName().str(), start.x, start.y );
++		// one player owns every wave, so that the attackers never fight each other
++		Team *team = horde[ 0 ]->getDefaultTeam();
++
++		if (bossWave && h == 0)
++		{
++			if (Object *obj = spawnAt( boss.unit, nearby( start, 0.0f, 300.0f ), team ))
++			{
++				promoteTo( obj, LEVEL_HEROIC );
++				BodyModuleInterface *body = obj->getBodyModule();
++				body->setMaxHealth( body->getMaxHealth() * boss.health * (1.0f + wave / 10.0f), FULLY_HEAL );
++				if (obj->getDrawable())
++					obj->getDrawable()->setInstanceScale( obj->getDrawable()->getInstanceScale() * 1.7f );
++				sendToAttack( obj );
++				NOTE( "boss %s health %.0f", boss.unit, body->getMaxHealth() );
++			}
++			budget *= 0.6f;
++		}
++
++		while (budget >= cheapest && made < room)
++		{
++			const WaveUnit &unit = *units[ GameLogicRandomValue( 0, (Int)units.size() - 1 ) ];
++			if (unit.cost > budget)
++			{
++				// can't afford this one: a last few cheap ones instead
++				budget -= cheapest / 2;
++				continue;
++			}
++			budget -= unit.cost;
++			if (Object *obj = spawnAt( unit.name, nearby( start, 0.0f, 350.0f ), team ))
++			{
++				promoteTo( obj, level );
++				sendToAttack( obj );
++				++made;
++			}
++		}
++		TheRadar->createEvent( &start, RADAR_EVENT_INFORMATION );
++	}
++
++	UnicodeString text;
++	if (bossWave)
++		text.format( L"WAVE %d - BOSS: %ls", wave, boss.name );
++	else
++		text.format( L"WAVE %d: %ls", wave, theme.name );
++	if (reward > 0)
++	{
++		UnicodeString pay;
++		pay.format( L"  (+$%d)", reward );
++		text.concat( pay );
++	}
++	announce( text );
++	NOTE( "wave %d spawned %d, attackers alive %d", wave, made, countHorde() );
++}
++
++/// Attackers that have run out of things to do are pointed at the next target.
++void driveHorde()
++{
++	for (Player *p : hordePlayers())
++		for (Object *obj : objectsOf( p ))
++		{
++			AIUpdateInterface *ai = isUnit( obj ) ? obj->getAIUpdateInterface() : nullptr;
++			if (!ai || !ai->isIdle() || obj->isContained() || obj->isDisabled())
++				continue;
++			// a unit that could not get there on its own tries the engine's own search instead
++			if (GameLogicRandomValue( 0, 3 ) == 0)
++				ai->aiHunt( CMD_FROM_AI );
++			else
++				sendToAttack( obj );
++		}
++}
++
++// ---- chaos --------------------------------------------------------------------------------------
++
++Player *randomEnemyOf( Player *player, Bool needsUnits )
++{
++	std::vector<Player *> all;
++	for (Player *p : fighters())
++		if (p != player && areEnemies( p, player ) && (!needsUnits || !objectsOf( p ).empty()))
++			all.push_back( p );
++	return all.empty() ? nullptr : all[ GameLogicRandomValue( 0, (Int)all.size() - 1 ) ];
++}
++
++void rainCrates( const std::vector<Base> &all )
++{
++	static const char *crates[] = { "1000DollarCrate", "1500DollarCrate", "2500DollarCrate", "SmallLevelUpCrate", "MediumLevelUpCrate" };
++	for (const Base &base : all)
++		for (Int i = 0; i < 5; ++i)
++			spawnAt( crates[ GameLogicRandomValue( 0, ARRAY_SIZE( crates ) - 1 ) ], nearby( *base.center->getPosition(), 80.0f, 400.0f ), ThePlayerList->getNeutralPlayer()->getDefaultTeam() );
++}
++
++void freeTanks( const std::vector<Base> &all )
++{
++	static const char *tanks[] = { "AmericaTankCrusader", "AmericaTankPaladin", "ChinaTankBattleMaster", "ChinaTankGattling", "GLATankScorpion", "GLATankMarauder", "GLAVehicleQuadCannon" };
++	const char *tank = tanks[ GameLogicRandomValue( 0, ARRAY_SIZE( tanks ) - 1 ) ];
++	for (const Base &base : all)
++		for (Int i = 0; i < 3; ++i)
++			spawnAt( tank, nearby( *base.center->getPosition(), 60.0f, 350.0f ), base.player->getDefaultTeam() );
++}
++
++/// Each base is hit by a random enemy. Returns how many strikes were launched.
++Int strikeBases( const std::vector<Base> &all, const char *list )
++{
++	const ObjectCreationList *ocl = TheObjectCreationListStore->findObjectCreationList( list );
++	if (!ocl)
++	{
++		NOTE( "FAIL no creation list %s", list );
++		return 0;
++	}
++	Int launched = 0;
++	for (const Base &base : all)
++	{
++		Player *enemy = randomEnemyOf( base.player, TRUE );
++		if (!enemy)
++			continue;
++		std::vector<Object *> targets;
++		for (Object *obj : objectsOf( base.player ))
++			if (obj->isKindOf( KINDOF_STRUCTURE ))
++				targets.push_back( obj );
++		if (targets.empty())
++			continue;
++		const Object *source = objectsOf( enemy )[ 0 ];
++		const Coord3D target = *targets[ GameLogicRandomValue( 0, (Int)targets.size() - 1 ) ]->getPosition();
++		// the planes come in from the edge of the map on the enemy's side
++		Coord3D edge = TheTerrainLogic->findClosestEdgePoint( source->getPosition() );
++		ObjectCreationList::create( ocl, source, &edge, &target, INVALID_ANGLE );
++		++launched;
++	}
++	NOTE( "strikes launched: %d", launched );
++	return launched;
++}
++
++void ambushBases( const std::vector<Base> &all )
++{
++	for (const Base &base : all)
++		if (Player *enemy = randomEnemyOf( base.player, FALSE ))
++			for (Int i = 0; i < 6; ++i)
++				if (Object *obj = spawnAt( i < 4 ? "GLAInfantryRebel" : "GLAInfantryTunnelDefender", nearby( *base.center->getPosition(), 200.0f, 450.0f ), enemy->getDefaultTeam() ))
++					sendToAttack( obj );
++}
++
++Int turnTraitors( const std::vector<Base> &all )
++{
++	Int turned = 0;
++	for (const Base &base : all)
++	{
++		Player *enemy = randomEnemyOf( base.player, FALSE );
++		std::vector<Object *> units;
++		for (Object *obj : objectsOf( base.player ))
++			if (isUnit( obj ) && !obj->isKindOf( KINDOF_DOZER ) && !obj->isKindOf( KINDOF_HARVESTER ) && !obj->isKindOf( KINDOF_AIRCRAFT ) && !obj->isContained())
++				units.push_back( obj );
++		if (!enemy || units.empty())
++			continue;
++		units[ GameLogicRandomValue( 0, (Int)units.size() - 1 ) ]->defect( enemy->getDefaultTeam(), 0 );
++		++turned;
++	}
++	return turned;
++}
++
++enum ChaosEvent
++{
++	CHAOS_CRATES = 0, CHAOS_TANKS, CHAOS_A10, CHAOS_ARTILLERY, CHAOS_EMP, CHAOS_PAYDAY, CHAOS_TAXES, CHAOS_POINT,
++	CHAOS_TRAINING, CHAOS_REPAIR, CHAOS_BLACKOUT, CHAOS_AMBUSH, CHAOS_TRAITORS, CHAOS_COUNT
++};
++
++void runChaos( Int event )
++{
++	const std::vector<Base> all = bases();
++	const WideChar *text = L"";
++	switch (event)
++	{
++		case CHAOS_CRATES:
++			rainCrates( all );
++			text = L"CHAOS: Crates everywhere! Grab them first";
++			break;
++		case CHAOS_TANKS:
++			freeTanks( all );
++			text = L"CHAOS: Free tanks for everyone";
++			break;
++		case CHAOS_A10:
++			strikeBases( all, "SUPERWEAPON_A10ThunderboltMissileStrike2" );
++			text = L"CHAOS: Surprise airstrike! Nobody is safe";
++			break;
++		case CHAOS_ARTILLERY:
++			strikeBases( all, "SUPERWEAPON_ArtilleryBarrage1" );
++			text = L"CHAOS: Incoming artillery! Nobody is safe";
++			break;
++		case CHAOS_EMP:
++			for (const Base &base : all)
++				spawnAt( "EMPPulseEffectSpheroid", *base.center->getPosition(), ThePlayerList->getNeutralPlayer()->getDefaultTeam() );
++			text = L"CHAOS: EMP! Every command center goes dark";
++			break;
++		case CHAOS_PAYDAY:
++			for (const Base &base : all)
++				base.player->getMoney()->deposit( 5000 );
++			text = L"CHAOS: Payday! $5,000 for everyone";
++			break;
++		case CHAOS_TAXES:
++			for (const Base &base : all)
++				base.player->getMoney()->withdraw( base.player->getMoney()->countMoney() / 4 );
++			text = L"CHAOS: Tax day. Everyone loses a quarter of their cash";
++			break;
++		case CHAOS_POINT:
++			for (const Base &base : all)
++				base.player->addSciencePurchasePoints( 1 );
++			text = L"CHAOS: A General's Point for everyone";
++			break;
++		case CHAOS_TRAINING:
++			for (Player *p : fighters())
++				for (Object *obj : objectsOf( p ))
++					if (isUnit( obj ) && obj->getExperienceTracker())
++						promoteTo( obj, (VeterancyLevel)std::min( (Int)LEVEL_LAST, (Int)obj->getExperienceTracker()->getVeterancyLevel() + 1 ) );
++			text = L"CHAOS: Basic training. Every unit goes up a rank";
++			break;
++		case CHAOS_REPAIR:
++			for (Player *p : fighters())
++				for (Object *obj : objectsOf( p ))
++					if (!obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
++						obj->healCompletely();
++			text = L"CHAOS: Good as new. Everything is fully repaired";
++			break;
++		case CHAOS_BLACKOUT:
++			for (const Base &base : all)
++			{
++				base.player->getEnergy()->setPowerSabotagedTillFrame( TheGameLogic->getFrame() + 30 * LOGICFRAMES_PER_SECOND );
++				base.player->onPowerBrownOutChange( TRUE );
++			}
++			text = L"CHAOS: Blackout! No power for 30 seconds";
++			break;
++		case CHAOS_AMBUSH:
++			ambushBases( all );
++			text = L"CHAOS: Ambush! Rebels are outside every base";
++			break;
++		case CHAOS_TRAITORS:
++			text = turnTraitors( all ) > 0 ? L"CHAOS: Traitors! One unit from each army switches sides" : L"CHAOS: Everyone stays loyal... this time";
++			break;
++	}
++	announce( UnicodeString( text ) );
++	NOTE( "chaos event %d hit %d bases", event, (Int)all.size() );
++}
++
++// ---- status strip ---------------------------------------------------------------------------------
++
++UnicodeString stripText()
++{
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	UnicodeString text, part;
++	if (s_survival)
++	{
++		const Int wave = countBy( frame, WAVE_FIRST_SECONDS, WAVE_EVERY_SECONDS ), left = secondsUntilNext( frame, WAVE_FIRST_SECONDS, WAVE_EVERY_SECONDS );
++		text.format( L"Wave %d in %d:%02d   Attackers: %d   Best: %d", wave + 1, left / 60, left % 60, countHorde(), bestWave() );
++	}
++	if (s_chaos)
++	{
++		const Int left = secondsUntilNext( frame, CHAOS_FIRST_SECONDS, CHAOS_EVERY_SECONDS );
++		part.format( s_survival ? L"   |   Chaos in %d:%02d" : L"Next chaos in %d:%02d", left / 60, left % 60 );
++		text.concat( part );
++	}
++	return text;
++}
++
++void destroyStrip()
++{
++	GameWindow *strip = s_strip;
++	s_strip = nullptr;
++	if (strip && TheWindowManager)
++		TheWindowManager->winDestroy( strip );
++}
++
++WindowMsgHandledType stripSystem( GameWindow *window, UnsignedInt msg, WindowMsgData, WindowMsgData )
++{
++	// the window manager can tear everything down without asking us
++	if (msg == GWM_DESTROY && window == s_strip)
++		s_strip = nullptr;
++	return msg == GWM_DESTROY ? MSG_HANDLED : MSG_IGNORED;
++}
++
++void createStrip()
++{
++	s_stripWidth = TheDisplay->getWidth();
++	s_stripHeight = TheDisplay->getHeight();
++	const Real scale = s_stripHeight / 768.0f;
++	const Int width = REAL_TO_INT( (s_survival && s_chaos ? 400 : s_survival ? 290 : 150) * scale ), height = REAL_TO_INT( 20 * scale );
++	s_strip = TheWindowManager->winCreate( nullptr, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_NO_INPUT | WIN_STATUS_SEE_THRU,
++		(s_stripWidth - width) / 2, REAL_TO_INT( 6 * scale ), width, height, stripSystem, nullptr );
++	if (!s_strip)
++		return;
++	GameFont *font = TheWindowManager->winFindFont( "Arial", TheGlobalLanguageData->adjustFontSize( 9 ), TRUE );
++	WinInstanceData instData;
++	instData.init();
++	BitSet( instData.m_style, GWS_PUSH_BUTTON );
++	GameWindow *label = TheWindowManager->gogoGadgetPushButton( s_strip, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_NO_INPUT, 0, 0, width, height, &instData, font, FALSE );
++	if (!label)
++		return;
++	GadgetButtonSetEnabledColor( label, GameMakeColor( 12, 20, 40, 190 ) );
++	GadgetButtonSetEnabledBorderColor( label, GameMakeColor( 110, 140, 200, 255 ) );
++	label->winSetFont( font );
++	label->winSetEnabledTextColors( GameMakeColor( 255, 225, 130, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
++}
++
++} // namespace
++
++//-------------------------------------------------------------------------------------------------
++Bool ModModesIsHorde( Player *player )
++{
++	return s_survival && modesAllowed() && player && player != ThePlayerList->getLocalPlayer()
++		&& player->isSkirmishAIPlayer() && areEnemies( player, ThePlayerList->getLocalPlayer() );
++}
++
++//-------------------------------------------------------------------------------------------------
++void ModModesLogicUpdate()
++{
++	if (!modesAllowed() || TheGameLogic->isLoadingMap())
++		return;
++
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	if (s_survival)
++	{
++		if (frame == 2)
++			clearHordeBases();
++		if (happensNow( frame, WAVE_FIRST_SECONDS, WAVE_EVERY_SECONDS ))
++			spawnWave( countBy( frame, WAVE_FIRST_SECONDS, WAVE_EVERY_SECONDS ) );
++		else if (frame % (3 * LOGICFRAMES_PER_SECOND) == 7)
++			driveHorde();
++	}
++	if (s_chaos)
++	{
++		if (frame == 3)
++			announce( UnicodeString( L"CHAOS: something will happen soon, and keep happening" ) );
++		if (happensNow( frame, CHAOS_FIRST_SECONDS, CHAOS_EVERY_SECONDS ))
++		{
++			Int event;
++			if (s_testing)
++				event = (countBy( frame, CHAOS_FIRST_SECONDS, CHAOS_EVERY_SECONDS ) - 1) % CHAOS_COUNT;	// try each one in turn
++			else
++				do { event = GameLogicRandomValue( 0, CHAOS_COUNT - 1 ); } while (event == s_lastEvent);
++			s_lastEvent = event;
++			runChaos( event );
++		}
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++void ModModesHudUpdate()
++{
++	if (!modesAllowed() || TheGameLogic->isLoadingMap())
++	{
++		if (s_strip)
++			destroyStrip();
++		return;
++	}
++	if (s_strip && (s_stripWidth != TheDisplay->getWidth() || s_stripHeight != TheDisplay->getHeight()))
++		destroyStrip();
++	if (!s_strip)
++		createStrip();
++	if (!s_strip)
++		return;
++
++	const Bool hide = TheInGameUI->isQuitMenuVisible() || !TheInGameUI->getInputEnabled() || TheDisplay->isLetterBoxed();
++	if (s_strip->winIsHidden() != hide)
++		s_strip->winHide( hide );
++	GameWindow *label = s_strip->winGetChild();
++	static UnsignedInt lastFrame = 0;
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	if (!hide && label && (frame / 15 != lastFrame / 15 || label->winGetText().isEmpty()))
++		GadgetButtonSetText( label, stripText() );
++	lastFrame = frame;
++}
++
++//-------------------------------------------------------------------------------------------------
++void ModModesReset()
++{
++	destroyStrip();
++	s_lastEvent = -1;
++}
++
++#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..744cdc0
+index 0000000..aadba59
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,795 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -693,6 +1578,7 @@ index 0000000..744cdc0
 +
 +#include "Common/BuildAssistant.h"
 +#include "Common/GameEngine.h"
++#include "Common/GameState.h"
 +#include "Common/GlobalData.h"
 +#include "Common/MessageStream.h"
 +#include "Common/Player.h"
@@ -706,19 +1592,30 @@ index 0000000..744cdc0
 +#include "Common/ThingTemplate.h"
 +#include "Common/Upgrade.h"
 +#include "GameClient/ControlBar.h"
++#include "GameClient/Display.h"
 +#include "GameClient/Drawable.h"
 +#include "GameClient/GameClient.h"
 +#include "GameClient/GameText.h"
++#include "GameClient/GadgetListBox.h"
++#include "GameClient/GameWindow.h"
++#include "GameClient/GameWindowManager.h"
 +#include "GameClient/Image.h"
 +#include "GameClient/MapUtil.h"
++#include "GameClient/ModGameModes.h"
++#include "GameClient/Shell.h"
++#include "GameClient/View.h"
 +#include "GameLogic/Damage.h"
 +#include "GameLogic/GameLogic.h"
 +#include "GameLogic/Object.h"
++#include "GameLogic/PartitionManager.h"
++#include "GameLogic/VictoryConditions.h"
 +#include "GameLogic/Weapon.h"
 +#include "GameLogic/Module/AIUpdate.h"
 +#include "GameLogic/Module/BodyModule.h"
 +#include "GameLogic/Module/SpecialPowerModule.h"
 +#include "GameNetwork/GameInfo.h"
++
++Bool g_modSelfTestPicture = FALSE;	///< the display takes a screenshot of the next frame when this is set
 +
 +namespace
 +{
@@ -728,7 +1625,8 @@ index 0000000..744cdc0
 +void countObject( Object *obj, void * )
 +{
 +	const char *name = obj->getTemplate()->getName().str();
-+	if (strncmp( name, s_prefix.c_str(), s_prefix.size() ) == 0)
++	static const Bool all = getenv( "GX_SELFTEST_COUNTALL" ) != nullptr;
++	if (all || strncmp( name, s_prefix.c_str(), s_prefix.size() ) == 0)
 +		++s_counts[ name ];
 +}
 +
@@ -836,6 +1734,103 @@ index 0000000..744cdc0
 +	REPORT( "workers offered: %d", workers );
 +}
 +
++/// GX_SELFTEST_NEAR=OurBuilding:Enemy,Enemy puts enemies beside a building and measures how long they are disabled.
++/// GX_SELFTEST_KILL=OurObject destroys that object after ten seconds.
++struct Watched { ObjectID id; Int frames; Int disabled; Int firstDisabled; Real lowest; };
++std::vector<Watched> s_watched;
++void findNamed( Object *obj, void *data )
++{
++	std::pair<std::string, Object *> *find = (std::pair<std::string, Object *> *)data;
++	if (!find->second && find->first == obj->getTemplate()->getName().str())
++		find->second = obj;
++}
++Object *ourObject( Player *player, const std::string &name )
++{
++	std::pair<std::string, Object *> find( name, nullptr );
++	player->iterateObjects( findNamed, &find );
++	return find.second;
++}
++void placeWatched( Player *player, Player *enemy )
++{
++	const std::string near = getenv( "GX_SELFTEST_NEAR" ) ? getenv( "GX_SELFTEST_NEAR" ) : "";
++	Object *ours = near.empty() ? nullptr : ourObject( player, near.substr( 0, near.find( ':' ) ) );
++	if (!near.empty() && (!ours || !enemy))
++		REPORT( "FAIL cannot place enemies" );
++	if (!ours || !enemy)
++		return;
++	Int placed = 0;
++	for (const std::string &name : splitList( near.substr( near.find( ':' ) + 1 ).c_str() ))
++	{
++		Coord3D pos = *ours->getPosition();
++		pos.x += 70.0f * cosf( 1.1f * placed );
++		pos.y += 70.0f * sinf( 1.1f * placed );
++		++placed;
++		if (Object *obj = spawn( name.c_str(), pos, enemy ))
++			s_watched.push_back( { obj->getID(), 0, 0, -1, obj->getBodyModule()->getHealth() } );
++	}
++}
++void updateWatched( Player *player, UnsignedInt since )
++{
++	const char *kill = getenv( "GX_SELFTEST_KILL" );
++	if (kill && since == 300)
++		if (Object *obj = ourObject( player, kill ))
++			obj->kill();
++	for (Watched &w : s_watched)
++		if (Object *obj = TheGameLogic->findObjectByID( w.id ))
++		{
++			++w.frames;
++			w.lowest = min( w.lowest, obj->getBodyModule()->getHealth() );
++			if (obj->isDisabled())
++			{
++				++w.disabled;
++				if (w.firstDisabled < 0)
++					w.firstDisabled = (Int)since;
++			}
++		}
++}
++void reportWatched()
++{
++	for (const Watched &w : s_watched)
++	{
++		Object *obj = TheGameLogic->findObjectByID( w.id );
++		REPORT( "beside us: %s lived %d s, disabled %d s starting at %d s, lowest health %.0f", obj ? obj->getTemplate()->getName().str() : "(destroyed)",
++			w.frames / LOGICFRAMES_PER_SECOND, w.disabled / LOGICFRAMES_PER_SECOND, w.firstDisabled / LOGICFRAMES_PER_SECOND, w.lowest );
++	}
++}
++void reportSight( Player *player, const char *when )
++{
++	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++	{
++		Player *p = ThePlayerList->getNthPlayer( i );
++		Object *cc = p->isSkirmishAIPlayer() ? p->findNaturalCommandCenter() : nullptr;
++		if (cc)
++			REPORT( "sight %s: enemy base is %s", when, ThePartitionManager->getShroudStatusForPlayer( player->getPlayerIndex(), cc->getPosition() ) == CELLSHROUD_CLEAR ? "visible" : "hidden" );
++	}
++}
++
++Bool s_lookOnlyBig = FALSE;
++void picture()
++{
++	g_modSelfTestPicture = !TheGlobalData->m_headless;
++}
++
++/// GX_SELFTEST_LOOK=Name,Name: with a real window, show each object in turn and take its picture.
++void lookAround( UnsignedInt since )
++{
++	static const std::vector<std::string> names = splitList( getenv( "GX_SELFTEST_LOOK" ) );
++	const size_t at = since / 90;
++	if (TheGlobalData->m_headless || at >= names.size())
++		return;
++	if (since == 0)
++		ThePartitionManager->revealMapForPlayerPermanently( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
++	if (since % 90 >= 10 && since % 90 <= 75)	// again each frame, or a mouse at the edge scrolls the view away
++		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
++			if (names[ at ] == obj->getTemplate()->getName().str() && (!s_lookOnlyBig || obj->getBodyModule()->getMaxHealth() > 2000.0f))
++				TheTacticalView->lookAt( obj->getPosition() );
++	if (since % 90 == 70)
++		picture();
++}
++
 +struct PowerOwner { const SpecialPowerTemplate *power; Object *owner; };
 +void findPowerOwner( Object *obj, void *data )
 +{
@@ -869,9 +1864,25 @@ index 0000000..744cdc0
 +	GameSlot ai;
 +	ai.setState( SLOT_EASY_AI );
 +	ai.setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
-+	TheSkirmishGameInfo->setSlot( 1, ai );
++	// GX_SELFTEST_AIS computer players, all on one team; with GX_SELFTEST_ALLY the last one is on ours
++	const char *ais = getenv( "GX_SELFTEST_AIS" );
++	const Int count = ais ? atoi( ais ) : 1;
++	const Bool ally = getenv( "GX_SELFTEST_ALLY" ) != nullptr;
++	if (count > 1)
++	{
++		slot.setTeamNumber( 0 );
++		TheSkirmishGameInfo->setSlot( 0, slot );
++	}
++	for (Int i = 1; i <= count; ++i)
++	{
++		if (count > 1)
++			ai.setTeamNumber( ally && i == count ? 0 : 1 );
++		TheSkirmishGameInfo->setSlot( i, ai );
++	}
 +
-+	const char *map = "maps\\tournament desert\\tournament desert.map";
++	const char *map = getenv( "GX_SELFTEST_MAP" );
++	if (!map)
++		map = "maps\\tournament desert\\tournament desert.map";
 +	const MapMetaData *md = TheMapCache->findMap( map );
 +	REPORT( "map %s", md ? "found" : "MISSING" );
 +	TheSkirmishGameInfo->setMap( map );
@@ -889,11 +1900,144 @@ index 0000000..744cdc0
 +	msg->appendIntegerArgument( 0 );
 +	msg->appendIntegerArgument( 1000 );
 +}
++
++void protect( Object *obj, void * )
++{
++	if (obj->isKindOf( KINDOF_STRUCTURE ))
++		obj->getBodyModule()->setIndestructible( TRUE );
++}
++
++void countAny( Object *obj, void *data )
++{
++	if (!obj->isEffectivelyDead() && !obj->isKindOf( KINDOF_PROJECTILE ))
++		++*(Int *)data;
++}
++
++void addHealth( Object *obj, void *data )
++{
++	if (!obj->isEffectivelyDead() && obj->getBodyModule())
++		*(Real *)data += obj->getBodyModule()->getHealth();
++}
++
++/// Lets a match run by itself and reports how it goes, for the Survival and Chaos modes.
++void watchMatch( UnsignedInt lastFrame )
++{
++	static UnsignedInt nextReport = 0;
++	static Bool saved = FALSE;
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	Player *player = ThePlayerList->getLocalPlayer();
++	if (getenv( "GX_SELFTEST_GOD" ) && frame % 30 == 5)
++		player->iterateObjects( protect, nullptr );
++	if (frame >= nextReport)
++	{
++		nextReport = frame + (getenv( "GX_SELFTEST_OFTEN" ) ? 300 : 1800);
++		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++		{
++			Player *p = ThePlayerList->getNthPlayer( i );
++			if (p != player && !p->isSkirmishAIPlayer())
++				continue;
++			Int objects = 0;
++			Real health = 0.0f;
++			p->iterateObjects( countAny, &objects );
++			p->iterateObjects( addHealth, &health );
++			REPORT( "second %d: %s%s has %d objects, health %d, $%d", (int)(frame / LOGICFRAMES_PER_SECOND), p->getPlayerTemplate()->getName().str(),
++				ModModesIsHorde( p ) ? " (horde)" : "", objects, (int)health, (int)p->getMoney()->countMoney() );
++		}
++	}
++	if (const char *from = getenv( "GX_SELFTEST_LOOKFROM" ))
++	{
++		s_lookOnlyBig = TRUE;
++		if (frame >= (UnsignedInt)atoi( from ))
++			lookAround( frame - atoi( from ) );
++	}
++	const char *saveAt = getenv( "GX_SELFTEST_SAVELOAD" );
++	if (saveAt && !saved && frame >= (UnsignedInt)atoi( saveAt ))
++	{
++		saved = TRUE;
++		const SaveResult result = TheGameState->saveGame( "selftest.sav", UnicodeString( L"selftest" ), SAVE_FILE_TYPE_NORMAL );
++		REPORT( "saved at frame %d, code %d", (int)frame, (int)result.saveCode );
++		AvailableGameInfo info;
++		info.filename = result.filename.isEmpty() ? AsciiString( "selftest.sav" ) : result.filename;
++		TheGameState->getSaveGameInfoFromFile( info.filename, &info.saveGameInfo );
++		info.next = info.prev = nullptr;
++		const SaveCode code = TheGameState->loadGame( info );
++		REPORT( "loaded %s, code %d, now at frame %d", info.filename.str(), (int)code, (int)TheGameLogic->getFrame() );
++		return;
++	}
++	const Bool lost = TheVictoryConditions->isLocalAlliedDefeat(), won = TheVictoryConditions->isLocalAlliedVictory();
++	if (lost || won || frame >= lastFrame)
++	{
++		REPORT( "match %s at second %d", won ? "WON" : lost ? "LOST" : "still going", (int)(frame / LOGICFRAMES_PER_SECOND) );
++		REPORT( "DONE" );
++		TheGameEngine->setQuitting( TRUE );
++	}
++}
++
++GameWindow *windowNamed( const char *name )
++{
++	return TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( name ) );
++}
++
++/// Finds the Custom Mission button, presses it the way a click does, and reads the list it opens.
++void checkMissionMenu()
++{
++	static int wait = 0;
++	++wait;
++	if (wait == 30 && !TheGlobalData->m_headless)
++		if (GameWindow *button = windowNamed( "MainMenu.wnd:ButtonSinglePlayer" ))
++			TheWindowManager->winSendSystemMsg( windowNamed( "MainMenu.wnd:MainMenuParent" ), GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
++	if (wait == 230 || wait == 590 || wait == 1190)
++		picture();
++	if (wait == 240)
++	{
++		for (const char *name : { "MainMenu.wnd:MapBorder", "MainMenu.wnd:EarthMap", "MainMenu.wnd:ButtonSkirmish", "MainMenu.wnd:ButtonCustomMission", "MainMenu.wnd:ButtonSingleBack" })
++		{
++			GameWindow *window = windowNamed( name );
++			Int x = 0, y = 0, w = 0, h = 0;
++			if (window)
++			{
++				window->winGetScreenPosition( &x, &y );
++				window->winGetSize( &w, &h );
++			}
++			REPORT( "%s window %s at %d,%d size %dx%d text '%ls'", window ? "ok  " : "FAIL", name, x, y, w, h, window ? window->winGetText().str() : L"" );
++		}
++		GameWindow *button = windowNamed( "MainMenu.wnd:ButtonCustomMission" ), *parent = windowNamed( "MainMenu.wnd:MainMenuParent" );
++		if (button && parent)
++			TheWindowManager->winSendSystemMsg( parent, GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
++	}
++	if (wait == 600)
++	{
++		GameWindow *list = windowNamed( "MapSelectMenu.wnd:ListboxMap" );
++		REPORT( "%s mission list open, %d entries", list ? "ok  " : "FAIL", list ? GadgetListBoxGetNumEntries( list ) : -1 );
++		for (Int i = 0; list && i < GadgetListBoxGetNumEntries( list ); ++i)
++		{
++			const char *map = (const char *)GadgetListBoxGetItemData( list, i );
++			REPORT( "mission '%ls' file %s", GadgetListBoxGetText( list, i ).str(), map ? map : "none" );
++		}
++		GameWindow *ok = windowNamed( "MapSelectMenu.wnd:ButtonOK" ), *parent = windowNamed( "MapSelectMenu.wnd:MapSelectMenuParent" );
++		if (list && ok && GadgetListBoxGetNumEntries( list ) > 0)
++		{
++			GadgetListBoxSetSelected( list, 0 );
++			TheWindowManager->winSendSystemMsg( parent, GBM_SELECTED, (WindowMsgData)ok, ok->winGetWindowId() );
++		}
++	}
++	if (wait >= 1200)
++	{
++		REPORT( "%s mission running: in single player game=%d, frame %d, map %s", TheGameLogic->isInSinglePlayerGame() ? "ok  " : "FAIL", (int)TheGameLogic->isInSinglePlayerGame(), (int)TheGameLogic->getFrame(), TheGlobalData->m_mapName.str() );
++		REPORT( "DONE" );
++		TheGameEngine->setQuitting( TRUE );
++	}
++}
 +} // namespace
 +
 +//-------------------------------------------------------------------------------------------------
 +static void stepTest( const char *config )
 +{
++	if (getenv( "GX_SELFTEST_MENU" ))
++	{
++		checkMissionMenu();
++		return;
++	}
 +
 +	static int step = 0, wait = 0;
 +	static UnsignedInt startFrame = 0;
@@ -923,6 +2067,12 @@ index 0000000..744cdc0
 +
 +	const UnsignedInt frame = TheGameLogic->getFrame();
 +	Player *player = ThePlayerList->getLocalPlayer();
++
++	if (const char *watch = getenv( "GX_SELFTEST_WATCH" ))
++	{
++		watchMatch( (UnsignedInt)atoi( watch ) );
++		return;
++	}
 +
 +	if (step == 1 && frame > 30)
 +	{
@@ -1039,6 +2189,9 @@ index 0000000..744cdc0
 +			if (ThePlayerList->getNthPlayer( i )->isSkirmishAIPlayer())
 +				enemy = ThePlayerList->getNthPlayer( i );
 +		const std::vector<std::string> powers = splitList( power );
++		placeWatched( player, enemy );
++		if (!powers.empty())
++			reportSight( player, "before the powers" );
 +		if (enemy && getenv( "GX_SELFTEST_TARGETS" ))
 +			for (const std::string &name : splitList( getenv( "GX_SELFTEST_TARGETS" ) ))
 +			{
@@ -1049,7 +2202,7 @@ index 0000000..744cdc0
 +			}
 +		for (std::string name : powers)
 +		{
-+			const Bool atUnit = name.find( "@unit" ) != std::string::npos;
++			const Bool atUnit = name.find( "@unit" ) != std::string::npos, noTarget = name.find( "@none" ) != std::string::npos;
 +			name = name.substr( 0, name.find( '@' ) );
 +			PowerOwner find = { TheSpecialPowerStore->findSpecialPowerTemplate( name.c_str() ), nullptr };
 +			if (find.power)
@@ -1057,6 +2210,8 @@ index 0000000..744cdc0
 +			Object *victim = atUnit && !s_targets.empty() ? TheGameLogic->findObjectByID( s_targets[0] ) : nullptr;
 +			if (find.owner && atUnit && victim)
 +				find.owner->doSpecialPowerAtObject( find.power, victim, 0, TRUE );
++			else if (find.owner && noTarget)
++				find.owner->doSpecialPower( find.power, 0, TRUE );
 +			else if (find.owner && !atUnit)
 +				find.owner->doSpecialPowerAtLocation( find.power, &target, INVALID_ANGLE, 0, TRUE );
 +			REPORT( "%s fired %s from %s, science held=%d, building disabled=%d", find.owner && !find.owner->isDisabled() && (!atUnit || victim) ? "ok  " : "FAIL", name.c_str(),
@@ -1078,7 +2233,14 @@ index 0000000..744cdc0
 +		step = 3;
 +		startFrame = frame;
 +	}
-+	else if (step == 3 && salvagerID != INVALID_ID && frame % 30 == 0 && frame <= startFrame + 1200)
++	if (step == 3)
++	{
++		updateWatched( player, frame - startFrame );
++		lookAround( frame - startFrame );
++		if (frame == startFrame + 150 && getenv( "GX_SELFTEST_POWER" ))
++			reportSight( player, "5 s after" );
++	}
++	if (step == 3 && salvagerID != INVALID_ID && frame % 30 == 0 && frame <= startFrame + 1200)
 +	{
 +		// send the tank to the nearest scrap, the way a player would, and note each upgrade
 +		if (Object *tank = TheGameLogic->findObjectByID( salvagerID ))
@@ -1130,6 +2292,9 @@ index 0000000..744cdc0
 +			else
 +				REPORT( "target %d destroyed", (int)id );
 +		}
++		reportWatched();
++		if (getenv( "GX_SELFTEST_POWER" ))
++			reportSight( player, "at the end" );
 +		if (salvager)
 +			REPORT( "%s scrap test finished at level %d", salvageStage == 2 ? "ok  " : "FAIL", salvageStage );
 +
@@ -1190,34 +2355,37 @@ index 0000000..744cdc0
 +
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
-index 4941b00..5f10a1e 100644
+index 4941b00..8c9a527 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
-@@ -52,6 +52,7 @@
+@@ -52,6 +52,8 @@
  #include "Common/SpecialPower.h"
  
  #include "GameClient/Anim2D.h"
 +#include "GameClient/CheatPanel.h"
++#include "GameClient/ModGameModes.h"
  #include "GameClient/ControlBar.h"
  #include "GameClient/DisplayStringManager.h"
  #include "GameClient/Diplomacy.h"
-@@ -2092,6 +2093,10 @@ void InGameUI::update()
+@@ -2092,6 +2094,11 @@ void InGameUI::update()
  
  	updateIdleWorker();
  
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 +	CheatPanelUpdate();
++	ModModesHudUpdate();
 +#endif
 +
  	// update any random window layout that so requests
  	for (std::list<WindowLayout *>::iterator it = m_windowLayouts.begin(); it != m_windowLayouts.end(); ++it)
  	{
-@@ -2153,6 +2158,9 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
+@@ -2153,6 +2160,10 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
  //-------------------------------------------------------------------------------------------------
  void InGameUI::reset()
  {
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 +	CheatPanelReset();
++	ModModesReset();
 +#endif
  	m_isQuitMenuVisible = FALSE;
  	m_inputEnabled = true;
@@ -1255,19 +2423,45 @@ index 37edb21..d317e62 100644
  	switch( damageInfo->in.m_damageType )
  	{
  		case DAMAGE_HEALING:
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
+index ab34ddf..6168e8f 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/VictoryConditions.cpp
+@@ -40,6 +40,7 @@
+ #include "Common/Radar.h"
+ #include "Common/Recorder.h"
+ 
++#include "GameClient/ModGameModes.h"
+ #include "GameClient/InGameUI.h"
+ #include "GameClient/Diplomacy.h"
+ #include "GameClient/GameText.h"
+@@ -327,6 +328,12 @@ Bool VictoryConditions::hasSinglePlayerBeenDefeated(Player *player)
+ 	if (!player)
+ 		return false;
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	// in Survival the attackers never have a base
++	if (ModModesIsHorde( player ))
++		return false;
++#endif
++
+ 	KindOfMaskType mask;
+ 	mask.set(KINDOF_MP_COUNT_FOR_VICTORY);
+ 
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-index 3219331..f052d79 100644
+index 3219331..56b91c6 100644
 --- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
 +++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
-@@ -90,6 +90,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
+@@ -90,6 +90,8 @@ int GeneralsXBrowserShouldHoldMatch(void);
  #include "Common/XferDeepCRC.h"
  #include "Common/GameSpyMiscPreferences.h"
  
 +#include "GameClient/CheatPanel.h"
++#include "GameClient/ModGameModes.h"
  #include "GameClient/ControlBar.h"
  #include "GameClient/Drawable.h"
  #include "GameClient/GameClient.h"
-@@ -772,6 +773,17 @@ static void checkForDuplicateColors( GameInfo *game )
+@@ -772,6 +774,17 @@ static void checkForDuplicateColors( GameInfo *game )
  
  // ------------------------------------------------------------------------------------------------
  // ------------------------------------------------------------------------------------------------
@@ -1285,7 +2479,7 @@ index 3219331..f052d79 100644
  static void populateRandomSideAndColor( GameInfo *game )
  {
  	if(!game)
-@@ -844,6 +856,11 @@ static void populateRandomSideAndColor( GameInfo *game )
+@@ -844,6 +857,11 @@ static void populateRandomSideAndColor( GameInfo *game )
  #endif
  				playerTemplateIdx = -1; // only pick playable factions
  			}
@@ -1297,12 +2491,13 @@ index 3219331..f052d79 100644
  			else
  			{
  				DEBUG_LOG(("Setting playerTemplateIdx %d to %d", i, playerTemplateIdx));
-@@ -3998,6 +4015,9 @@ void GameLogic::update()
+@@ -3998,6 +4016,10 @@ void GameLogic::update()
  	ScopedFPUGuard fpuGuard;
  
  	LatchRestore<Bool> inUpdateLatch(m_isInUpdate, TRUE);
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 +	ModSelfTestLogicUpdate();
++	ModModesLogicUpdate();
 +#endif
  #ifdef DO_UNIT_TIMINGS
  	unitTimings();

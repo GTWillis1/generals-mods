@@ -2,37 +2,183 @@
 
 Mods for *Command & Conquer: Generals – Zero Hour*, played on a Mac through [GeneralsX](https://github.com/fbraz3/GeneralsX).
 
+- **Three new generals**: [USA Drone General](#usa-drone-general), [GLA Tank General](#gla-tank-general) and [China Hacking General](#china-hacking-general)
+- **Two extras**: [Starting Cash](#starting-cash) and an in-game [Cheat Panel](#cheat-panel)
+- **One launcher**: tick the mods you want and press Play
+
 No game files are stored here. Each mod is a script that reads your own installed copy of the game and builds a `.big` archive from it.
+
+## Playing
+
+Open **Generals Mod Launcher**, tick any mix of mods, and press **Play**. It merges your picks, starts the game, and remembers your choices for next time.
+
+- New generals are under their own names in the Skirmish army list. Only you can play them; the computer never picks one.
+- With only Starting Cash ticked, or nothing at all, the launcher starts the regular game app. Everything else uses the modded one.
+- Mods change the game's rules, so online and LAN games only work if everyone has the same mods loaded.
+
+## Mods
+
+<!-- mods: written by combine.py --readme -->
+
+### Starting Cash
+
+More starting cash choices in Skirmish.
+
+**Skirmish setup**
+
+- Adds $100,000 and $250,000 to the starting cash menu
+
+Folder: [`DemoMod`](DemoMod)
+
+### Cheat Panel
+
+A collapsible panel of cheats during skirmish and campaign games.
+
+**One-click actions**
+
+- Add $100,000
+- Finish every building under construction
+- Reveal the map
+- Add a General's Point
+- Unlock all promotions
+- Promote the selected units
+- Destroy the selected units
+
+**Switches**
+
+- God Mode
+- One-Hit Kills
+- Instant Build
+- Free Build
+- No Cooldowns
+- Health Bars
+
+**Good to know**
+
+- Never appears in online games or replays
+
+Folder: [`CheatPanel`](CheatPanel)
+
+### USA Drone General
+
+Fights with cheap, tough machines and has little use for infantry.
+
+**New units**
+
+- **Guardian Drone** ($800, 380 health): unmanned light tank, strong against vehicles
+- **Repair Drone** ($600, 200 health): repairs nearby ground vehicles by 10 health a second
+
+**New power**
+
+- **Drone Drop** (every 4:00, three levels): flies in 2 Sentry Drones, then 2 Sentries and 1 Guardian, then 3 Sentries and 2 Guardians
+
+**Stronger**
+
+- **Sentry Drone**: comes armed, costs $700 instead of $800, and has 400 health instead of 300
+
+**Weaker**
+
+- **Ranger**: $300 instead of $225, with 25% less health
+- **Missile Defender**: $400 instead of $300, with 25% less health
+
+**Not available**
+
+- Crusader, Paladin, Microwave Tank, Ambulance, Paradrop
+
+Folder: [`DroneGeneral`](DroneGeneral)
+
+### GLA Tank General
+
+Rolls over the enemy with armor built from battlefield scrap.
+
+**New unit**
+
+- **Scavenger Tank** ($850, 450 health): its gun improves twice as it collects scrap, ending with an Overlord-class gun. It has its own model, and the turret changes at each scrap level
+
+**New power**
+
+- **Scrap Drop** (every 3:00, three levels): scatters 4, 7 or 10 crates of scrap anywhere. The scrap lasts about 90 seconds
+
+**Stronger**
+
+- **Marauder**: needs no promotion, costs $750 instead of $800, and has 550 health instead of 500
+- **Scorpion**: $500 instead of $600
+
+**Weaker**
+
+- **Rebel**: $200 instead of $150
+- **RPG Trooper**: $400 instead of $300
+
+**Not available**
+
+- Angry Mob, Rocket Buggy, SCUD Launcher, Bomb Truck, Rebel Ambush
+
+Folder: [`GLATankGeneral`](GLATankGeneral)
+
+### China Hacking General
+
+Doesn't build an army. He steals yours.
+
+**Command center**
+
+- Trains his own dozer plus the workers of 11 other generals, so he can build their bases and armies too
+- Radar comes free
+
+**New units**
+
+- **Script Kiddie** ($350, 70 health): cheap hacker who earns slow cash or shuts down enemy buildings
+- **Zero Day** ($1,500, 240 health): stealthy hero who captures buildings, steals $1,500 at a time and disables vehicles for 25 seconds, all from longer range than Black Lotus
+
+**New buildings**
+
+- **Server Farm** ($2,000, limit 3): earns $20 every 3 seconds and houses 6 hackers
+- **Blue Screen** ($5,000 superweapon, every 6:00): shuts down vehicles and enemy buildings in a huge area for 60 seconds. Power plants keep running, and his own vehicles are not safe
+
+**New power**
+
+- **Backdoor** (every 4:00, first promotion): takes over one enemy unit for good
+
+**Server Farm upgrades ($2,500 each)**
+
+- **Hack USA Network**: A10 Strike and Spectre Gunship
+- **Hack GLA Network**: Rebel Ambush and Sneak Attack
+- **Hack China Network**: Artillery Barrage and Carpet Bomb
+
+**Promotions**
+
+- Can buy other factions' unlocks, such as the Stealth Fighter, Marauder, Paladin, Pathfinder, Hijacker, SCUD Launcher and Nuke Cannon
+- Can buy the Daisy Cutter, Anthrax Bomb and GPS Scrambler, which are used from the matching faction's command center
+
+**Not available from his own dozer**
+
+- Overlord, Dragon Tank, Inferno Cannon, Nuke Cannon, Helix, Nuclear Missile, Black Lotus
+
+Folder: [`HackingGeneral`](HackingGeneral)
+
+<!-- /mods -->
+
+## Setting up
+
+You need Python 3, Apple's command line tools, GeneralsX in `/Applications`, and the Zero Hour files in `~/GeneralsX/GeneralsZH`.
+
+1. Build the modded game app by following [CheatPanel](CheatPanel/README.md). The new generals and the cheat panel need it.
+2. Build the launcher:
+
+```bash
+./launcher/build.sh
+```
+
+The launcher builds each mod the first time you use it.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `bigtool.py` | Lists, extracts and packs `.big` archives |
-| `modkit.py` | Shared helpers: read the game's INI files, clone a faction, check it, pack it |
-| `portraits/` | Draws the loading-screen portraits for the drone and tank generals |
-| `launcher.sh` | Makes a double-click app that starts the game with a mod loaded |
-| one folder per mod | `build.py` plus anything that mod needs |
-
-## Mods
-
-| Mod | What it does |
-| --- | --- |
-| `DemoMod` | Adds $100,000 and $250,000 starting-cash choices to Skirmish |
-| `CheatPanel` | In-game cheat panel, built into a separate copy of the game app |
-| `DroneGeneral` | USA Drone General: Guardian and Repair Drones, armed Sentries, Drone Drop power |
-| `GLATankGeneral` | GLA Tank General: Scavenger tank that changes with scrap, Scrap Drop power |
-| `HackingGeneral` | China Hacking General: trains every general's workers, Backdoor steals units, Server Farm steals powers, Blue Screen superweapon |
-
-## Building and playing
-
-You need Python 3 and the Zero Hour files in `~/GeneralsX/GeneralsZH`.
-
-```bash
-python3 DroneGeneral/build.py
-./launcher.sh DroneGeneral "Drone General"
-```
-
-Mods change the game's rules, so online and LAN games only work if everyone has the same mod loaded.
+| one folder per mod | `build.py` makes the mod, `mod.json` describes it for the launcher and this page |
+| `launcher/` | The launcher app |
+| `combine.py` | Merges several mods into one, and writes the feature list above |
+| `modkit.py`, `w3dkit.py`, `bigtool.py` | Shared helpers for INI files, 3D models and `.big` archives |
+| `portraits/` | Draws the portraits for the drone and tank generals |
+| `selftest.sh` | Plays a windowless match to check a mod |
 
 *Command & Conquer: Generals* belongs to Electronic Arts. This is an unofficial fan project.

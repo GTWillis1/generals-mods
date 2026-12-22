@@ -1,0 +1,1201 @@
+diff --git a/Core/GameEngine/Source/Common/Thing/ThingTemplate.cpp b/Core/GameEngine/Source/Common/Thing/ThingTemplate.cpp
+index a76b387..074e8c2 100644
+--- a/Core/GameEngine/Source/Common/Thing/ThingTemplate.cpp
++++ b/Core/GameEngine/Source/Common/Thing/ThingTemplate.cpp
+@@ -1565,6 +1565,11 @@ Int ThingTemplate::calcCostToBuild( const Player* player) const
+ 	if (!player)
+ 		return 0;
+ 
++#if RTS_ZEROHOUR && defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	if (player->buildsForFree())
++		return 0;
++#endif
++
+ 	// changePercent format is "-.2 equals 20% cheaper"
+ 	Real factionModifier = 1 + player->getProductionCostChangePercent( getName() );
+ 	factionModifier *= player->getProductionCostChangeBasedOnKindOf( m_kindof );
+diff --git a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
+index e1c466c..142561d 100644
+--- a/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
++++ b/Core/GameEngine/Source/GameClient/RadiusDecal.cpp
+@@ -78,6 +78,8 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
+ 		decalInfo.m_sizeX = radius*2;									// world space dimensions
+ 		decalInfo.m_sizeY = radius*2;									// world space dimensions
+ 
++		if (TheProjectedShadowManager == nullptr)
++			return;	// Local mod: headless runs have no shadow manager
+ 		result.m_decal = TheProjectedShadowManager->addDecal(&decalInfo);
+ 		if (result.m_decal)
+ 		{
+diff --git a/GeneralsMD/Code/GameEngine/CMakeLists.txt b/GeneralsMD/Code/GameEngine/CMakeLists.txt
+index a9b06a5..ee1ce3d 100644
+--- a/GeneralsMD/Code/GameEngine/CMakeLists.txt
++++ b/GeneralsMD/Code/GameEngine/CMakeLists.txt
+@@ -189,6 +189,7 @@ set(GAMEENGINE_SRC
+ #    Include/GameClient/HotKey.h
+ #    Include/GameClient/Image.h
+ #    Include/GameClient/IMEManager.h
++    Include/GameClient/CheatPanel.h
+     Include/GameClient/InGameUI.h
+ #    Include/GameClient/Keyboard.h
+     Include/GameClient/KeyDefs.h
+@@ -785,6 +786,8 @@ set(GAMEENGINE_SRC
+ #    Source/GameClient/GUI/WindowLayout.cpp
+ #    Source/GameClient/GUI/WindowVideoManager.cpp
+ #    Source/GameClient/GUI/WinInstanceData.cpp
++    Source/GameClient/GUI/CheatPanel.cpp
++    Source/GameClient/GUI/ModSelfTest.cpp
+     Source/GameClient/InGameUI.cpp
+ #    Source/GameClient/Input/Keyboard.cpp
+ #    Source/GameClient/Input/Mouse.cpp
+diff --git a/GeneralsMD/Code/GameEngine/Include/Common/Player.h b/GeneralsMD/Code/GameEngine/Include/Common/Player.h
+index c36256e..04528cb 100644
+--- a/GeneralsMD/Code/GameEngine/Include/Common/Player.h
++++ b/GeneralsMD/Code/GameEngine/Include/Common/Player.h
+@@ -335,6 +335,9 @@ public:
+ 	void enableIgnorePrereqs(Bool enable) { m_DEMO_ignorePrereqs = enable; }
+ 	Bool ignoresPrereqs() const { return m_DEMO_ignorePrereqs; }
+ 
++#endif
++
++#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+ 	/// No cost building cheat key
+ 	void toggleFreeBuild(){ m_DEMO_freeBuild = !m_DEMO_freeBuild; }
+ 	void enableFreeBuild(Bool enable) { m_DEMO_freeBuild = enable; }
+@@ -816,6 +819,9 @@ private:
+ 	/// @todo REMOVE (not disable) these cheat keys
+ #if defined(RTS_DEBUG)
+ 	Bool									m_DEMO_ignorePrereqs;		///< Can I ignore prereq checks?
++#endif
++
++#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+ 	Bool									m_DEMO_freeBuild;				///< Can I build everything for no money?
+ #endif
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h b/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h
+new file mode 100644
+index 0000000..8915c7a
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Include/GameClient/CheatPanel.h
+@@ -0,0 +1,26 @@
++// FILE: CheatPanel.h //////////////////////////////////////////////////////////////////////////////
++// Local mod: collapsible in-game cheat panel for skirmish and campaign games.
++// Only compiled when RTS_DEBUG_CHEATS is ON. Never active in multiplayer, replays or the shell map.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#pragma once
++
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++
++class Object;
++
++void CheatPanelUpdate();	///< create, refresh or hide the panel; call once per UI update
++void CheatPanelReset();		///< destroy the panel and turn every cheat off; call when a game ends
++
++/// Automated mod check; does nothing unless the GX_SELFTEST environment variable is set.
++/// Returns true when it has already advanced the game for this frame.
++Bool ModSelfTestUpdate();
++void ModSelfTestLogicUpdate();
++
++/// True when god mode should make 'victim' ignore this damage.
++Bool CheatBlocksDamage( const Object *victim, const Object *damager, Bool isKill );
++
++/// True when one-hit kills applies to this attack.
++Bool CheatIsOneHitKill( const Object *victim, const Object *damager );
++
++#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
+index fbd741d..c288059 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/GameEngine.cpp
+@@ -85,6 +85,7 @@
+ #include "GameLogic/ScriptEngine.h"
+ #include "GameLogic/SidesList.h"
+ 
++#include "GameClient/CheatPanel.h"
+ #include "GameClient/ClientInstance.h"
+ #include "GameClient/FXList.h"
+ #include "GameClient/GameClient.h"
+@@ -746,9 +747,8 @@ void GameEngine::init()
+ 		ini.loadFileDirectory("Data\\INI\\CommandMapDebug", INI_LOAD_MULTIFILE, nullptr);
+ #endif
+ 
+-#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+-		ini.loadFileDirectory("Data\\INI\\CommandMapDemo", INI_LOAD_MULTIFILE, nullptr, INI::LoadFlags_SearchSubDirs); // Added in Zero Hour
+-#endif
++		// Local mod: EA's cheat hotkeys (CommandMapDemo.ini) are not loaded. Ctrl+S, Ctrl+R and the like are
++		// easy to press by accident, and the cheat panel covers the same commands.
+ 
+ 		TheMetaMap->generateMetaMap();
+ 		TheMetaMap->verifyMetaMap();
+@@ -1178,6 +1178,10 @@ void GameEngine::execute()
+ 	// pretty basic for now
+ 	while( !m_quitting )
+ 	{
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++		if (ModSelfTestUpdate())
++			continue;
++#endif
+ 		executeFrame();
+ 	}
+ }
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
+index 8ce91fe..bbccb77 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/RTS/Player.cpp
+@@ -407,6 +407,9 @@ void Player::init(const PlayerTemplate* pt)
+ 
+ #if defined(RTS_DEBUG)
+ 	m_DEMO_ignorePrereqs = FALSE;
++#endif
++
++#if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
+ 	m_DEMO_freeBuild = FALSE;
+ #endif
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp b/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp
+index b31ce35..087dbbd 100644
+--- a/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/Common/System/Upgrade.cpp
+@@ -172,6 +172,11 @@ Int UpgradeTemplate::calcTimeToBuild( Player *player ) const
+ Int UpgradeTemplate::calcCostToBuild( Player *player ) const
+ {
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	if (player && player->buildsForFree())
++		return 0;
++#endif
++
+ 	///@todo modify this by any player handicaps
+ 	return m_cost;
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
+new file mode 100644
+index 0000000..a9cd2fb
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/CheatPanel.cpp
+@@ -0,0 +1,458 @@
++// FILE: CheatPanel.cpp ////////////////////////////////////////////////////////////////////////////
++// Local mod: collapsible in-game cheat panel for skirmish and campaign games.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
++
++#include "GameClient/CheatPanel.h"
++
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++
++#include <vector>
++
++#include "Common/AcademyStats.h"
++#include "Common/BuildAssistant.h"
++#include "Common/GlobalData.h"
++#include "Common/MessageStream.h"
++#include "Common/Money.h"
++#include "Common/Player.h"
++#include "Common/PlayerList.h"
++#include "Common/Radar.h"
++#include "GameClient/Color.h"
++#include "GameClient/Display.h"
++#include "GameClient/Drawable.h"
++#include "GameClient/Gadget.h"
++#include "GameClient/GadgetPushButton.h"
++#include "GameClient/GameWindow.h"
++#include "GameClient/GameWindowManager.h"
++#include "GameClient/GlobalLanguage.h"
++#include "GameClient/InGameUI.h"
++#include "GameLogic/ExperienceTracker.h"
++#include "GameLogic/GameLogic.h"
++#include "GameLogic/Object.h"
++#include "GameLogic/Module/AIUpdate.h"
++#include "GameLogic/Module/BodyModule.h"
++#include "GameLogic/Module/CreateModule.h"
++#include "GameLogic/Module/DozerAIUpdate.h"
++
++namespace
++{
++
++constexpr UnsignedInt CASH_AMOUNT = 100000;
++
++enum CheatButton
++{
++	CHEAT_TAB = 0,				// always visible, opens and closes the panel
++	CHEAT_CASH,
++	CHEAT_FINISH_BUILDINGS,
++	CHEAT_GOD_MODE,
++	CHEAT_ONE_HIT_KILLS,
++	CHEAT_INSTANT_BUILD,
++	CHEAT_FREE_BUILD,
++	CHEAT_NO_COOLDOWNS,
++	CHEAT_REVEAL_MAP,
++	CHEAT_GENERAL_POINT,
++	CHEAT_ALL_PROMOTIONS,
++	CHEAT_PROMOTE_SELECTED,
++	CHEAT_DESTROY_SELECTED,
++	CHEAT_SHOW_HEALTH,
++	CHEAT_COUNT
++};
++
++GameWindow *s_panel = nullptr;
++GameWindow *s_buttons[ CHEAT_COUNT ] = {};
++Bool s_expanded = FALSE;
++Bool s_godMode = FALSE;
++Bool s_oneHitKills = FALSE;
++Int s_builtForWidth = 0;
++Int s_builtForHeight = 0;
++Int s_margin = 0;
++Int s_tabWidth = 0;
++Int s_panelWidth = 0;
++Int s_rowHeight = 0;
++
++//-------------------------------------------------------------------------------------------------
++Bool cheatsAllowed()
++{
++	return TheGameLogic && ThePlayerList && ThePlayerList->getLocalPlayer()
++		&& (TheGameLogic->isInSkirmishGame() || TheGameLogic->isInSinglePlayerGame())
++		&& !TheGameLogic->isInMultiplayerGame()
++		&& !TheGameLogic->isInReplayGame()
++		&& !TheGameLogic->isInShellGame();
++}
++
++//-------------------------------------------------------------------------------------------------
++void forgetWindows()
++{
++	s_panel = nullptr;
++	for (Int i = 0; i < CHEAT_COUNT; ++i)
++		s_buttons[ i ] = nullptr;
++}
++
++//-------------------------------------------------------------------------------------------------
++Bool isToggleOn( Int button )
++{
++	const Player *player = ThePlayerList->getLocalPlayer();
++	switch (button)
++	{
++		case CHEAT_GOD_MODE:			return s_godMode;
++		case CHEAT_ONE_HIT_KILLS:	return s_oneHitKills;
++		case CHEAT_INSTANT_BUILD:	return player->buildsInstantly();
++		case CHEAT_FREE_BUILD:		return player->buildsForFree();
++		case CHEAT_NO_COOLDOWNS:	return !TheGlobalData->m_specialPowerUsesDelay;
++		case CHEAT_SHOW_HEALTH:		return TheGlobalData->m_showObjectHealth;
++	}
++	return FALSE;
++}
++
++//-------------------------------------------------------------------------------------------------
++const WideChar *buttonLabel( Int button )
++{
++	const Bool on = isToggleOn( button );
++	switch (button)
++	{
++		case CHEAT_TAB:								return s_expanded ? L"Cheats -" : L"Cheats +";
++		case CHEAT_CASH:							return L"Add $100,000";
++		case CHEAT_FINISH_BUILDINGS:	return L"Finish Buildings Now";
++		case CHEAT_GOD_MODE:					return on ? L"God Mode: ON" : L"God Mode: OFF";
++		case CHEAT_ONE_HIT_KILLS:			return on ? L"One-Hit Kills: ON" : L"One-Hit Kills: OFF";
++		case CHEAT_INSTANT_BUILD:			return on ? L"Instant Build: ON" : L"Instant Build: OFF";
++		case CHEAT_FREE_BUILD:				return on ? L"Free Build: ON" : L"Free Build: OFF";
++		case CHEAT_NO_COOLDOWNS:			return on ? L"No Cooldowns: ON" : L"No Cooldowns: OFF";
++		case CHEAT_REVEAL_MAP:				return L"Reveal Map";
++		case CHEAT_GENERAL_POINT:			return L"+1 General's Point";
++		case CHEAT_ALL_PROMOTIONS:		return L"Unlock All Promotions";
++		case CHEAT_PROMOTE_SELECTED:	return L"Promote Selected";
++		case CHEAT_DESTROY_SELECTED:	return L"Destroy Selected";
++		case CHEAT_SHOW_HEALTH:				return on ? L"Health Bars: ON" : L"Health Bars: OFF";
++	}
++	return L"";
++}
++
++//-------------------------------------------------------------------------------------------------
++void refreshButtons()
++{
++	for (Int i = 0; i < CHEAT_COUNT; ++i)
++	{
++		GameWindow *button = s_buttons[ i ];
++		if (!button)
++			continue;
++
++		const Bool on = isToggleOn( i );
++		const Color fill = on ? GameMakeColor( 24, 96, 40, 230 ) : GameMakeColor( 12, 20, 40, 215 );
++		GadgetButtonSetEnabledColor( button, fill );
++		GadgetButtonSetText( button, UnicodeString( buttonLabel( i ) ) );
++		if (i != CHEAT_TAB)
++			button->winHide( !s_expanded );
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++/** The container is only as large as what it shows, so a closed panel never eats map clicks. */
++void layoutPanel()
++{
++	const Int width = s_expanded ? s_panelWidth : s_tabWidth;
++	const Int height = s_expanded ? s_rowHeight * CHEAT_COUNT : s_rowHeight;
++	s_panel->winSetSize( width, height );
++	s_panel->winSetPosition( s_builtForWidth - s_margin - width, s_margin );
++	s_buttons[ CHEAT_TAB ]->winSetPosition( width - s_tabWidth, 0 );
++	refreshButtons();
++}
++
++//-------------------------------------------------------------------------------------------------
++void collectUnfinished( Object *obj, void *userData )
++{
++	if (obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION )
++			&& !obj->testStatus( OBJECT_STATUS_SOLD )
++			&& !obj->isEffectivelyDead())
++	{
++		static_cast<std::vector<ObjectID> *>( userData )->push_back( obj->getID() );
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++void collectBuilders( Object *obj, void *userData )
++{
++	AIUpdateInterface *ai = obj->getAIUpdateInterface();
++	if (ai && ai->getDozerAIInterface())
++		static_cast<std::vector<ObjectID> *>( userData )->push_back( obj->getID() );
++}
++
++//-------------------------------------------------------------------------------------------------
++/** Mirrors the completion branch of the DOZER_TASK_BUILD state in DozerAIUpdate.cpp. */
++void finishBuilding( Object *building, Player *player, const std::vector<ObjectID> &builders )
++{
++	const Bool isRebuild = building->testStatus( OBJECT_STATUS_RECONSTRUCTING );
++
++	// release whoever was working on it, or they would carry on building a finished structure
++	Object *builder = TheGameLogic->findObjectByID( building->getBuilderID() );
++	for (size_t i = 0; i < builders.size(); ++i)
++	{
++		Object *candidate = TheGameLogic->findObjectByID( builders[ i ] );
++		AIUpdateInterface *ai = candidate ? candidate->getAIUpdateInterface() : nullptr;
++		DozerAIInterface *dozerAI = ai ? ai->getDozerAIInterface() : nullptr;
++		if (dozerAI && dozerAI->getTaskTarget( DOZER_TASK_BUILD ) == building->getID())
++		{
++			builder = candidate;
++			dozerAI->finishBuildingSound();
++			dozerAI->cancelTask( DOZER_TASK_BUILD );
++		}
++	}
++
++	building->clearStatus( MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_UNDER_CONSTRUCTION, OBJECT_STATUS_RECONSTRUCTING ) );
++	building->clearModelConditionFlags(
++		MAKE_MODELCONDITION_MASK3( MODELCONDITION_AWAITING_CONSTRUCTION, MODELCONDITION_PARTIALLY_CONSTRUCTED, MODELCONDITION_ACTIVELY_BEING_CONSTRUCTED ) );
++	building->setConstructionPercent( CONSTRUCTION_COMPLETE );
++
++	BodyModuleInterface *body = building->getBodyModule();
++	body->internalChangeHealth( body->getMaxHealth() - body->getHealth() );
++	body->evaluateVisualCondition();
++
++	player->onStructureConstructionComplete( builder, building, isRebuild );
++	if (builder)
++		player->getAcademyStats()->recordProduction( building, builder );
++
++	for (BehaviorModule **m = building->getBehaviorModules(); *m; ++m)
++	{
++		CreateModuleInterface *create = (*m)->getCreate();
++		if (create)
++			create->onBuildComplete();
++	}
++
++	building->handlePartitionCellMaintenance();
++	building->updateUpgradeModules();
++	TheRadar->createEvent( building->getPosition(), RADAR_EVENT_CONSTRUCTION );
++}
++
++//-------------------------------------------------------------------------------------------------
++void finishAllBuildings( Player *player )
++{
++	// gather first: finishing a building can create or remove objects
++	std::vector<ObjectID> unfinished;
++	std::vector<ObjectID> builders;
++	player->iterateObjects( collectUnfinished, &unfinished );
++	player->iterateObjects( collectBuilders, &builders );
++
++	Int finished = 0;
++	for (size_t i = 0; i < unfinished.size(); ++i)
++	{
++		Object *building = TheGameLogic->findObjectByID( unfinished[ i ] );
++		if (building && building->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
++		{
++			finishBuilding( building, player, builders );
++			++finished;
++		}
++	}
++
++	UnicodeString text;
++	if (finished > 0)
++		text.format( L"Finished %d building(s)", finished );
++	else
++		text = L"No buildings under construction";
++	TheInGameUI->messageNoFormat( text );
++}
++
++//-------------------------------------------------------------------------------------------------
++void promoteSelected( const Player *player )
++{
++	const DrawableList *list = TheInGameUI->getAllSelectedDrawables();
++	for (DrawableListCIt it = list->begin(); it != list->end(); ++it)
++	{
++		Object *obj = *it ? (*it)->getObject() : nullptr;
++		if (!obj || obj->getControllingPlayer() != player)
++			continue;
++
++		ExperienceTracker *tracker = obj->getExperienceTracker();
++		if (tracker && tracker->isTrainable() && tracker->getVeterancyLevel() < LEVEL_LAST)
++			tracker->setVeterancyLevel( (VeterancyLevel)((Int)tracker->getVeterancyLevel() + 1) );
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++void pressButton( Int button )
++{
++	if (!cheatsAllowed())
++		return;
++
++	Player *player = ThePlayerList->getLocalPlayer();
++	switch (button)
++	{
++		case CHEAT_TAB:								s_expanded = !s_expanded; layoutPanel(); return;
++		case CHEAT_CASH:							player->getMoney()->deposit( CASH_AMOUNT ); break;
++		case CHEAT_FINISH_BUILDINGS:	finishAllBuildings( player ); break;
++		case CHEAT_GOD_MODE:					s_godMode = !s_godMode; break;
++		case CHEAT_ONE_HIT_KILLS:			s_oneHitKills = !s_oneHitKills; break;
++		case CHEAT_FREE_BUILD:				player->toggleFreeBuild(); break;
++		case CHEAT_PROMOTE_SELECTED:	promoteSelected( player ); break;
++
++		// EA's own developer cheats; their handlers also refuse to run in multiplayer
++		case CHEAT_INSTANT_BUILD:			TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_INSTANT_BUILD ); break;
++		case CHEAT_NO_COOLDOWNS:			TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_TOGGLE_SPECIAL_POWER_DELAYS ); break;
++		case CHEAT_REVEAL_MAP:				TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_DESHROUD ); break;
++		case CHEAT_GENERAL_POINT:			TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_GIVE_SCIENCEPURCHASEPOINTS ); break;
++		case CHEAT_ALL_PROMOTIONS:		TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_GIVE_ALL_SCIENCES ); break;
++		case CHEAT_DESTROY_SELECTED:	TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_KILL_SELECTION ); break;
++		case CHEAT_SHOW_HEALTH:				TheMessageStream->appendMessage( GameMessage::MSG_CHEAT_SHOW_HEALTH ); break;
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++WindowMsgHandledType cheatPanelSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
++{
++	switch (msg)
++	{
++		case GWM_DESTROY:
++			// the window manager can tear everything down without asking us
++			if (window == s_panel)
++				forgetWindows();
++			return MSG_HANDLED;
++
++		case GBM_SELECTED:
++			for (Int i = 0; i < CHEAT_COUNT; ++i)
++			{
++				if (s_buttons[ i ] && s_buttons[ i ] == (GameWindow *)mData1)
++				{
++					pressButton( i );
++					return MSG_HANDLED;
++				}
++			}
++			break;
++	}
++	return MSG_IGNORED;
++}
++
++//-------------------------------------------------------------------------------------------------
++void createPanel()
++{
++	const Int screenWidth = TheDisplay->getWidth();
++	const Int screenHeight = TheDisplay->getHeight();
++	const Real scale = screenHeight / 768.0f;
++
++	s_builtForWidth = screenWidth;
++	s_builtForHeight = screenHeight;
++	s_margin = REAL_TO_INT( 6 * scale );
++	s_tabWidth = REAL_TO_INT( 58 * scale );
++	s_panelWidth = REAL_TO_INT( 150 * scale );
++	s_rowHeight = REAL_TO_INT( 20 * scale );
++
++	s_panel = TheWindowManager->winCreate( nullptr, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS | WIN_STATUS_SEE_THRU,
++		0, 0, s_tabWidth, s_rowHeight, cheatPanelSystem, nullptr );
++	if (!s_panel)
++		return;
++
++	GameFont *font = TheWindowManager->winFindFont( "Arial", TheGlobalLanguageData->adjustFontSize( 8 ), TRUE );
++
++	for (Int i = 0; i < CHEAT_COUNT; ++i)
++	{
++		WinInstanceData instData;
++		instData.init();
++		BitSet( instData.m_style, GWS_PUSH_BUTTON | GWS_MOUSE_TRACK );
++
++		GameWindow *button = TheWindowManager->gogoGadgetPushButton( s_panel, WIN_STATUS_ENABLED | WIN_STATUS_NO_FOCUS,
++			0, i * s_rowHeight, i == CHEAT_TAB ? s_tabWidth : s_panelWidth, s_rowHeight - 1, &instData, font, FALSE );
++		if (!button)
++			continue;
++
++		const Color border = GameMakeColor( 110, 140, 200, 255 );
++		GadgetButtonSetEnabledBorderColor( button, border );
++		GadgetButtonSetEnabledSelectedColor( button, GameMakeColor( 90, 110, 160, 240 ) );
++		GadgetButtonSetEnabledSelectedBorderColor( button, border );
++		GadgetButtonSetHiliteColor( button, GameMakeColor( 50, 70, 120, 235 ) );
++		GadgetButtonSetHiliteBorderColor( button, GameMakeColor( 220, 230, 255, 255 ) );
++		GadgetButtonSetHiliteSelectedColor( button, GameMakeColor( 90, 110, 160, 240 ) );
++		GadgetButtonSetHiliteSelectedBorderColor( button, GameMakeColor( 220, 230, 255, 255 ) );
++		button->winSetFont( font );
++		button->winSetEnabledTextColors( GameMakeColor( 235, 240, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
++		button->winSetHiliteTextColors( GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
++		s_buttons[ i ] = button;
++	}
++
++	if (!s_buttons[ CHEAT_TAB ])
++	{
++		TheWindowManager->winDestroy( s_panel );
++		forgetWindows();
++		return;
++	}
++
++	layoutPanel();
++}
++
++//-------------------------------------------------------------------------------------------------
++void destroyPanel()
++{
++	GameWindow *panel = s_panel;
++	forgetWindows();
++	if (panel && TheWindowManager)
++		TheWindowManager->winDestroy( panel );
++}
++
++} // namespace
++
++//-------------------------------------------------------------------------------------------------
++void CheatPanelUpdate()
++{
++	if (!cheatsAllowed() || TheGameLogic->isLoadingMap())
++	{
++		if (s_panel)
++			destroyPanel();
++		return;
++	}
++
++	if (s_panel && (s_builtForWidth != TheDisplay->getWidth() || s_builtForHeight != TheDisplay->getHeight()))
++		destroyPanel();
++
++	if (!s_panel)
++		createPanel();
++	if (!s_panel)
++		return;
++
++	const Bool hide = TheInGameUI->isQuitMenuVisible() || !TheInGameUI->getInputEnabled() || TheDisplay->isLetterBoxed();
++	if (s_panel->winIsHidden() != hide)
++		s_panel->winHide( hide );
++
++	if (!hide)
++		refreshButtons();
++}
++
++//-------------------------------------------------------------------------------------------------
++void CheatPanelReset()
++{
++	destroyPanel();
++	s_expanded = FALSE;
++	s_godMode = FALSE;
++	s_oneHitKills = FALSE;
++
++	// these two are global rather than per player, so they would leak into the next game
++	if (TheWritableGlobalData)
++	{
++		TheWritableGlobalData->m_specialPowerUsesDelay = TRUE;
++		TheWritableGlobalData->m_showObjectHealth = FALSE;
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++Bool CheatBlocksDamage( const Object *victim, const Object *damager, Bool isKill )
++{
++	// deliberate kills and self-inflicted damage still work, so suicide units and scripts behave
++	if (!s_godMode || isKill || damager == victim || !cheatsAllowed())
++		return FALSE;
++
++	return victim->getControllingPlayer() == ThePlayerList->getLocalPlayer()
++		&& !victim->isKindOf( KINDOF_PROJECTILE )
++		&& (victim->isKindOf( KINDOF_STRUCTURE ) || victim->isKindOf( KINDOF_INFANTRY )
++			|| victim->isKindOf( KINDOF_VEHICLE ) || victim->isKindOf( KINDOF_AIRCRAFT ));
++}
++
++//-------------------------------------------------------------------------------------------------
++Bool CheatIsOneHitKill( const Object *victim, const Object *damager )
++{
++	if (!s_oneHitKills || !damager || !cheatsAllowed())
++		return FALSE;
++
++	const Player *local = ThePlayerList->getLocalPlayer();
++	return damager->getControllingPlayer() == local
++		&& victim->getControllingPlayer() != local
++		&& local->getRelationship( victim->getTeam() ) == ENEMIES;
++}
++
++#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
+new file mode 100644
+index 0000000..370ce5a
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
+@@ -0,0 +1,397 @@
++// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
++// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
++// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
++
++#include "GameClient/CheatPanel.h"
++
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++
++#include <cstdio>
++#include <cstdlib>
++#include <map>
++#include <string>
++#include <vector>
++
++#include "Common/BuildAssistant.h"
++#include "Common/GameEngine.h"
++#include "Common/GlobalData.h"
++#include "Common/MessageStream.h"
++#include "Common/Player.h"
++#include "Common/PlayerList.h"
++#include "Common/PlayerTemplate.h"
++#include "Common/RandomValue.h"
++#include "Common/Science.h"
++#include "Common/SpecialPower.h"
++#include "Common/Team.h"
++#include "Common/ThingFactory.h"
++#include "Common/ThingTemplate.h"
++#include "GameClient/ControlBar.h"
++#include "GameClient/Drawable.h"
++#include "GameClient/GameClient.h"
++#include "GameClient/GameText.h"
++#include "GameClient/MapUtil.h"
++#include "GameLogic/Damage.h"
++#include "GameLogic/GameLogic.h"
++#include "GameLogic/Object.h"
++#include "GameLogic/Weapon.h"
++#include "GameLogic/Module/AIUpdate.h"
++#include "GameLogic/Module/BodyModule.h"
++#include "GameNetwork/GameInfo.h"
++
++namespace
++{
++std::map<std::string, int> s_counts;
++std::string s_prefix;
++
++void countObject( Object *obj, void * )
++{
++	const char *name = obj->getTemplate()->getName().str();
++	if (strncmp( name, s_prefix.c_str(), s_prefix.size() ) == 0)
++		++s_counts[ name ];
++}
++
++#define REPORT(...) do { fprintf( stderr, "[SELFTEST] " __VA_ARGS__ ); fputc( '\n', stderr ); fflush( stderr ); } while (0)
++
++Object *spawn( const char *name, const Coord3D &where, Player *owner )
++{
++	const ThingTemplate *tmpl = TheThingFactory->findTemplate( name );
++	if (!tmpl)
++	{
++		REPORT( "FAIL no template %s", name );
++		return nullptr;
++	}
++	Object *obj = TheThingFactory->newObject( tmpl, owner->getDefaultTeam() );
++	if (obj)
++		obj->setPosition( &where );
++	return obj;
++}
++
++struct BuildCheck { Player *player; std::map<std::string, int> seen; int good; };
++
++/// Every build button on every one of our objects should be usable, now that one of everything exists.
++void checkButtons( Object *obj, void *data )
++{
++	BuildCheck *check = (BuildCheck *)data;
++	const CommandSet *set = TheControlBar->findCommandSet( obj->getCommandSetString() );
++	if (!set || check->seen[ obj->getTemplate()->getName().str() ]++)
++		return;
++	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
++	{
++		const CommandButton *button = set->getCommandButton( i );
++		if (!button || !button->getThingTemplate() ||
++				(button->getCommandType() != GUI_COMMAND_UNIT_BUILD && button->getCommandType() != GUI_COMMAND_DOZER_CONSTRUCT))
++			continue;
++		const CanMakeType can = TheBuildAssistant->canMakeUnit( obj, button->getThingTemplate() );
++		// parking, queue and unit-cap answers all mean the faction rules allowed it
++		if (can == CANMAKE_NO_PREREQ || can == CANMAKE_NO_MONEY || can == CANMAKE_FACTORY_IS_DISABLED)
++			REPORT( "FAIL %s cannot build %s (%d)", obj->getTemplate()->getName().str(), button->getThingTemplate()->getName().str(), (int)can );
++		else
++			++check->good;
++	}
++}
++
++ObjectID s_boneCheckID = INVALID_ID;
++int s_boneCheckStage = 0;
++const char *s_crateName = nullptr;
++void findCrates( std::vector<ObjectID> &out )
++{
++	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
++		if (obj->getTemplate()->getName() == s_crateName)
++			out.push_back( obj->getID() );
++}
++
++void startSkirmish( const std::string &faction )
++{
++	const Int human = ThePlayerTemplateStore->getTemplateNumByName( faction.c_str() );
++	if (human < 0)
++	{
++		REPORT( "FAIL no faction %s", faction.c_str() );
++		TheGameEngine->setQuitting( TRUE );
++		return;
++	}
++
++	if (!TheSkirmishGameInfo)
++		TheSkirmishGameInfo = NEW SkirmishGameInfo;
++	TheSkirmishGameInfo->init();
++	TheSkirmishGameInfo->clearSlotList();
++	TheSkirmishGameInfo->reset();
++	TheSkirmishGameInfo->setLocalIP( TheSkirmishGameInfo->getSlot( 0 )->getIP() );
++	TheSkirmishGameInfo->enterGame();
++
++	GameSlot slot;
++	slot.setState( SLOT_PLAYER, UnicodeString( L"SelfTest" ) );
++	slot.setPlayerTemplate( human );
++	TheSkirmishGameInfo->setSlot( 0, slot );
++	GameSlot ai;
++	ai.setState( SLOT_EASY_AI );
++	ai.setPlayerTemplate( PLAYERTEMPLATE_RANDOM );
++	TheSkirmishGameInfo->setSlot( 1, ai );
++
++	const char *map = "maps\\tournament desert\\tournament desert.map";
++	const MapMetaData *md = TheMapCache->findMap( map );
++	REPORT( "map %s", md ? "found" : "MISSING" );
++	TheSkirmishGameInfo->setMap( map );
++	TheSkirmishGameInfo->setMapCRC( md ? md->m_CRC : 0 );
++	TheSkirmishGameInfo->setMapSize( md ? md->m_filesize : 0 );
++	const char *seed = getenv( "GX_SELFTEST_SEED" );
++	TheSkirmishGameInfo->setSeed( seed ? atoi( seed ) : 1 );
++	TheWritableGlobalData->m_mapName = map;
++	TheSkirmishGameInfo->startGame( 0 );
++	InitRandom( TheSkirmishGameInfo->getSeed() );
++
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SKIRMISH );
++	msg->appendIntegerArgument( DIFFICULTY_NORMAL );
++	msg->appendIntegerArgument( 0 );
++	msg->appendIntegerArgument( 1000 );
++}
++} // namespace
++
++//-------------------------------------------------------------------------------------------------
++static void stepTest( const char *config )
++{
++
++	static int step = 0, wait = 0;
++	static UnsignedInt startFrame = 0;
++	static ObjectID hurtID = INVALID_ID;
++	static Real hurtHealth = 0.0f;
++	static std::map<std::string, int> before;
++	static ObjectID salvagerID = INVALID_ID;
++	static int salvageStage = -1;
++	s_crateName = getenv( "GX_SELFTEST_CRATE" );
++	const char *salvager = getenv( "GX_SELFTEST_SALVAGER" );
++
++	const std::string all = config;
++	const std::string faction = all.substr( 0, all.find( ':' ) );
++	s_prefix = all.substr( all.find( ':' ) + 1 );
++
++	if (step == 0)
++	{
++		if (++wait > 20)
++		{
++			startSkirmish( faction );
++			step = 1;
++		}
++		return;
++	}
++	if (!TheGameLogic->isInSkirmishGame() || TheGameLogic->isLoadingMap())
++		return;
++
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	Player *player = ThePlayerList->getLocalPlayer();
++
++	if (step == 1 && frame > 30)
++	{
++		REPORT( "in game as %s", player->getPlayerTemplate()->getName().str() );
++		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++		{
++			Player *p = ThePlayerList->getNthPlayer( i );
++			if (p->getPlayerType() == PLAYER_COMPUTER && p->getPlayerTemplate())
++				REPORT( "computer player: %s skirmishAI=%d", p->getPlayerTemplate()->getName().str(), (int)p->isSkirmishAIPlayer() );
++		}
++
++		Object *cc = player->findNaturalCommandCenter();
++		if (!cc)
++		{
++			REPORT( "FAIL no command center" );
++			TheGameEngine->setQuitting( TRUE );
++			return;
++		}
++		REPORT( "command center %s", cc->getTemplate()->getName().str() );
++
++		// one of everything the mod defines, spread out around the base
++		Int made = 0;
++		for (const ThingTemplate *t = TheThingFactory->firstTemplate(); t; t = t->friend_getNextTemplate())
++		{
++			if (strncmp( t->getName().str(), s_prefix.c_str(), s_prefix.size() ) != 0)
++				continue;
++			Bool known = FALSE;
++			UnicodeString text = t->getDisplayName();
++			known = !text.isEmpty() && wcsstr( text.str(), L"MISSING" ) == nullptr;
++			Coord3D pos = *cc->getPosition();
++			pos.x += 150.0f + 70.0f * (made % 6);
++			pos.y += 70.0f * (made / 6) - 150.0f;
++			Object *obj = spawn( t->getName().str(), pos, player );
++			REPORT( "%s made %s name '%ls'", obj && known ? "ok  " : "FAIL", t->getName().str(), text.str() );
++			++made;
++		}
++		REPORT( "made %d object types", made );
++		step = 2;
++		startFrame = frame;
++	}
++	else if (step == 2 && frame > startFrame + 60)
++	{
++		// a damaged vehicle beside a repair drone should be mended
++		Object *cc = player->findNaturalCommandCenter();
++		Coord3D pos = *cc->getPosition();
++		pos.x -= 200.0f;
++		if (TheThingFactory->findTemplate( (s_prefix + "AmericaVehicleRepairDrone").c_str(), FALSE ))
++		{
++			spawn( (s_prefix + "AmericaVehicleRepairDrone").c_str(), pos, player );
++			pos.y += 40.0f;
++			if (Object *hurt = spawn( (s_prefix + "AmericaVehicleHumvee").c_str(), pos, player ))
++			{
++				BodyModuleInterface *body = hurt->getBodyModule();
++				body->internalChangeHealth( -0.6f * body->getMaxHealth() );
++				hurtID = hurt->getID();
++				hurtHealth = body->getHealth();
++			}
++		}
++
++		BuildCheck check;
++		check.player = player;
++		check.good = 0;
++		player->getMoney()->deposit( 1000000 );
++		player->iterateObjects( checkButtons, &check );
++		REPORT( "build buttons usable: %d", check.good );
++
++		before.clear();
++		s_counts.clear();
++		player->iterateObjects( countObject, nullptr );
++		before = s_counts;
++
++		const char *power = getenv( "GX_SELFTEST_POWER" );
++		const char *sciences = getenv( "GX_SELFTEST_SCIENCES" );
++		if (sciences)
++		{
++			std::string list = sciences;
++			for (size_t at = 0; at < list.size(); )
++			{
++				size_t end = list.find( ',', at );
++				if (end == std::string::npos)
++					end = list.size();
++				const std::string name = list.substr( at, end - at );
++				const ScienceType science = TheScienceStore->getScienceFromInternalName( name.c_str() );
++				REPORT( "science %s granted=%d", name.c_str(), science != SCIENCE_INVALID ? (int)player->grantScience( science ) : -1 );
++				at = end + 1;
++			}
++		}
++		if (power)
++		{
++			const SpecialPowerTemplate *tmpl = TheSpecialPowerStore->findSpecialPowerTemplate( power );
++			Coord3D target = *cc->getPosition();
++			target.x += 250.0f;
++			target.y += 350.0f;
++			if (tmpl)
++				cc->doSpecialPowerAtLocation( tmpl, &target, INVALID_ANGLE, 0, TRUE );
++			REPORT( "%s fired %s", tmpl ? "ok  " : "FAIL", power );
++		}
++		if (salvager && s_crateName)
++		{
++			std::vector<ObjectID> crates;
++			findCrates( crates );
++			REPORT( "%s crates on the ground: %d", crates.empty() ? "FAIL" : "ok  ", (int)crates.size() );
++			Coord3D pos = *cc->getPosition();
++			pos.x += 250.0f;
++			pos.y += 250.0f;
++			if (Object *tank = spawn( salvager, pos, player ))
++				salvagerID = tank->getID();
++		}
++		step = 3;
++		startFrame = frame;
++	}
++	else if (step == 3 && salvagerID != INVALID_ID && frame % 30 == 0 && frame <= startFrame + 1200)
++	{
++		// send the tank to the nearest scrap, the way a player would, and note each upgrade
++		if (Object *tank = TheGameLogic->findObjectByID( salvagerID ))
++		{
++			const int stage = tank->testWeaponSetFlag( WEAPONSET_CRATEUPGRADE_TWO ) ? 2 : tank->testWeaponSetFlag( WEAPONSET_CRATEUPGRADE_ONE ) ? 1 : 0;
++			if (stage != salvageStage)
++			{
++				const Weapon *gun = tank->getCurrentWeapon();
++				REPORT( "salvager at scrap level %d, gun %s", stage, gun ? gun->getName().str() : "none" );
++				s_boneCheckID = salvagerID;
++				s_boneCheckStage = stage;
++				salvageStage = stage;
++			}
++			std::vector<ObjectID> crates;
++			findCrates( crates );
++			Object *best = nullptr;
++			Real bestDist = 0.0f;
++			for (ObjectID id : crates)
++			{
++				Object *crate = TheGameLogic->findObjectByID( id );
++				const Real dx = crate->getPosition()->x - tank->getPosition()->x, dy = crate->getPosition()->y - tank->getPosition()->y;
++				const Real dist = dx * dx + dy * dy;
++				if (!best || dist < bestDist)
++				{
++					best = crate;
++					bestDist = dist;
++				}
++			}
++			if (best)
++				tank->getAIUpdateInterface()->aiMoveToPosition( best->getPosition(), CMD_FROM_PLAYER );
++		}
++	}
++	else if (step == 3 && frame > startFrame + 1200)
++	{
++		if (Object *hurt = TheGameLogic->findObjectByID( hurtID ))
++		{
++			const Real now = hurt->getBodyModule()->getHealth();
++			REPORT( "%s repair %.0f -> %.0f", now > hurtHealth ? "ok  " : "FAIL", hurtHealth, now );
++		}
++		else if (hurtID != INVALID_ID)
++			REPORT( "FAIL repair target gone" );
++
++		if (salvager)
++			REPORT( "%s scrap test finished at level %d", salvageStage == 2 ? "ok  " : "FAIL", salvageStage );
++
++		s_counts.clear();
++		player->iterateObjects( countObject, nullptr );
++		for (const auto &entry : s_counts)
++		{
++			const int gained = entry.second - before[ entry.first ];
++			if (gained != 0)
++				REPORT( "change %+d %s", gained, entry.first.c_str() );
++		}
++		for (const auto &entry : before)
++			if (s_counts.find( entry.first ) == s_counts.end())
++				REPORT( "change %+d %s", -entry.second, entry.first.c_str() );
++		REPORT( "DONE" );
++		TheGameEngine->setQuitting( TRUE );
++		step = 4;
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++/// Called inside the logic update, the only time the engine works out model bones.
++void ModSelfTestLogicUpdate()
++{
++	const char *bones = s_boneCheckID != INVALID_ID ? getenv( "GX_SELFTEST_BONES" ) : nullptr;
++	Object *tank = bones ? TheGameLogic->findObjectByID( s_boneCheckID ) : nullptr;
++	s_boneCheckID = INVALID_ID;
++	if (!tank || !tank->getDrawable())
++		return;
++	// one muzzle bone prefix per scrap level, comma separated
++	std::string list = bones;
++	for (int skip = 0; skip < s_boneCheckStage && list.find( ',' ) != std::string::npos; ++skip)
++		list = list.substr( list.find( ',' ) + 1 );
++	list = list.substr( 0, list.find( ',' ) );
++	Coord3D at[4];
++	const Int found = tank->getDrawable()->getPristineBonePositions( list.c_str(), 1, at, nullptr, 4 );
++	REPORT( "%s model at level %d has %d x %s, first at %.1f %.1f %.1f", found > 0 ? "ok  " : "FAIL", s_boneCheckStage, found, list.c_str(),
++		found > 0 ? at[0].x : 0.0f, found > 0 ? at[0].y : 0.0f, found > 0 ? at[0].z : 0.0f );
++}
++
++//-------------------------------------------------------------------------------------------------
++Bool ModSelfTestUpdate()
++{
++	static const char *config = getenv( "GX_SELFTEST" );
++	if (!config)
++		return FALSE;
++
++	stepTest( config );
++
++	// with no window, drive the simulation directly, as headless replays do: it runs far faster than real time
++	if (!TheGlobalData->m_headless)
++		return FALSE;
++	TheMessageStream->propagateMessages();
++	TheGameClient->updateHeadless();
++	TheGameLogic->UPDATE();
++	return TRUE;
++}
++
++#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+index 4941b00..5f10a1e 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/InGameUI.cpp
+@@ -52,6 +52,7 @@
+ #include "Common/SpecialPower.h"
+ 
+ #include "GameClient/Anim2D.h"
++#include "GameClient/CheatPanel.h"
+ #include "GameClient/ControlBar.h"
+ #include "GameClient/DisplayStringManager.h"
+ #include "GameClient/Diplomacy.h"
+@@ -2092,6 +2093,10 @@ void InGameUI::update()
+ 
+ 	updateIdleWorker();
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	CheatPanelUpdate();
++#endif
++
+ 	// update any random window layout that so requests
+ 	for (std::list<WindowLayout *>::iterator it = m_windowLayouts.begin(); it != m_windowLayouts.end(); ++it)
+ 	{
+@@ -2153,6 +2158,9 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
+ //-------------------------------------------------------------------------------------------------
+ void InGameUI::reset()
+ {
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	CheatPanelReset();
++#endif
+ 	m_isQuitMenuVisible = FALSE;
+ 	m_inputEnabled = true;
+ 	// reset the command bar
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Body/ActiveBody.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Body/ActiveBody.cpp
+index 37edb21..d317e62 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Body/ActiveBody.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/Object/Body/ActiveBody.cpp
+@@ -40,6 +40,7 @@
+ #include "Common/Thing.h"
+ #include "Common/ThingTemplate.h"
+ #include "Common/Xfer.h"
++#include "GameClient/CheatPanel.h"
+ #include "GameClient/ControlBar.h"
+ #include "GameClient/Drawable.h"
+ #include "GameClient/InGameUI.h"
+@@ -367,10 +368,20 @@ void ActiveBody::attemptDamage( DamageInfo *damageInfo )
+ 		damageInfo->in.m_sourceTemplate = damager->getTemplate();
+ 	}
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	if( damageInfo->in.m_damageType != DAMAGE_HEALING && CheatBlocksDamage( obj, damager, damageInfo->in.m_kill ) )
++		return;
++#endif
++
+ 	Bool alreadyHandled = FALSE;
+ 	Bool allowModifier = TRUE;
+ 	Real amount = m_curArmor.adjustDamage(damageInfo->in.m_damageType, damageInfo->in.m_amount);
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	if( amount > 0.0f && IsHealthDamagingDamage( damageInfo->in.m_damageType ) && CheatIsOneHitKill( obj, damager ) )
++		amount = getMaxHealth() * 2.0f;
++#endif
++
+ 	switch( damageInfo->in.m_damageType )
+ 	{
+ 		case DAMAGE_HEALING:
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+index 3219331..f052d79 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/System/GameLogic.cpp
+@@ -90,6 +90,7 @@ int GeneralsXBrowserShouldHoldMatch(void);
+ #include "Common/XferDeepCRC.h"
+ #include "Common/GameSpyMiscPreferences.h"
+ 
++#include "GameClient/CheatPanel.h"
+ #include "GameClient/ControlBar.h"
+ #include "GameClient/Drawable.h"
+ #include "GameClient/GameClient.h"
+@@ -772,6 +773,17 @@ static void checkForDuplicateColors( GameInfo *game )
+ 
+ // ------------------------------------------------------------------------------------------------
+ // ------------------------------------------------------------------------------------------------
++/// Local mod: true when AIData.ini gives this side a skirmish build list.
++static Bool sideHasSkirmishAI( const AsciiString &side )
++{
++	for (const AISideBuildList *list = TheAI->getAiData()->m_sideBuildLists; list; list = list->m_next)
++	{
++		if (list->m_side == side)
++			return TRUE;
++	}
++	return FALSE;
++}
++
+ static void populateRandomSideAndColor( GameInfo *game )
+ {
+ 	if(!game)
+@@ -844,6 +856,11 @@ static void populateRandomSideAndColor( GameInfo *game )
+ #endif
+ 				playerTemplateIdx = -1; // only pick playable factions
+ 			}
++			else if (slot->isAI() && !sideHasSkirmishAI(pt->getSide()))
++			{
++				fprintf(stderr, "[RANDOM_AI] rerolling %s\n", pt->getSide().str());
++				playerTemplateIdx = -1; // Local mod: a mod general without AI data would just sit idle, so roll again
++			}
+ 			else
+ 			{
+ 				DEBUG_LOG(("Setting playerTemplateIdx %d to %d", i, playerTemplateIdx));
+@@ -3998,6 +4015,9 @@ void GameLogic::update()
+ 	ScopedFPUGuard fpuGuard;
+ 
+ 	LatchRestore<Bool> inUpdateLatch(m_isInUpdate, TRUE);
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	ModSelfTestLogicUpdate();
++#endif
+ #ifdef DO_UNIT_TIMINGS
+ 	unitTimings();
+ #endif
+diff --git a/cmake/dxvk.cmake b/cmake/dxvk.cmake
+index c56ec86..c4155a8 100644
+--- a/cmake/dxvk.cmake
++++ b/cmake/dxvk.cmake
+@@ -7,6 +7,12 @@ if(NOT SAGE_GFX_DXVK)
+     return()
+ endif()
+ 
++# Local mod: the cheats app reuses the DXVK libraries from the installed app bundle.
++option(SAGE_DXVK_SKIP_RUNTIME_BUILD "Do not build the DXVK runtime" OFF)
++if(SAGE_DXVK_SKIP_RUNTIME_BUILD)
++    return()
++endif()
++
+ if(APPLE)
+     # macOS: Build DXVK 2.6 from source using Meson + MoltenVK
+     # GeneralsX @build BenderAI 24/02/2026 - Phase 5 macOS port (Session 61)
+diff --git a/package-cheats-app.sh b/package-cheats-app.sh
+new file mode 100755
+index 0000000..cf0e81f
+--- /dev/null
++++ b/package-cheats-app.sh
+@@ -0,0 +1,22 @@
++#!/bin/bash
++# Builds "/Applications/C&C GeneralsXZH - Cheats.app" from the installed app plus our game binary.
++set -euo pipefail
++SRC="/Applications/C&C GeneralsXZH.app"
++DST="/Applications/C&C GeneralsXZH - Cheats.app"
++NEW="$(cd "$(dirname "$0")" && pwd)/build/macos-vulkan/GeneralsMD/GeneralsXZH"
++BIN="$DST/Contents/Resources/bin/GeneralsXZH"
++if [[ -e "$DST" ]]; then
++    [[ "$(plutil -extract CFBundleIdentifier raw "$DST/Contents/Info.plist")" == "local.generalsxzh.cheats" ]] || { echo "refusing to overwrite $DST"; exit 1; }
++else
++    cp -Rc "$SRC" "$DST"
++fi
++cp -f "$NEW" "$BIN"
++for p in $(otool -l "$BIN" | awk '/LC_RPATH/{f=1} f&&/ path /{print $2; f=0}'); do install_name_tool -delete_rpath "$p" "$BIN" 2>/dev/null; done
++install_name_tool -add_rpath "@executable_path/../lib" "$BIN" 2>/dev/null
++P="$DST/Contents/Info.plist"
++plutil -replace CFBundleIdentifier -string local.generalsxzh.cheats "$P"
++plutil -replace CFBundleName -string "GeneralsXZH Cheats" "$P"
++plutil -replace CFBundleDisplayName -string "GeneralsXZH Cheats" "$P"
++codesign --force -s - "$BIN"
++codesign --force -s - "$DST"
++codesign --verify "$DST" && echo "packaged: $DST"

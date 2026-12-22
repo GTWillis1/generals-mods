@@ -1,0 +1,23 @@
+# Cheat panel
+
+A collapsible cheat panel for skirmish and campaign games, added to the GeneralsX engine itself. It ships as a separate app, so the normal install stays clean for online play.
+
+- `cheat-panel.patch`: all the source changes, made against GeneralsX commit `0dc1097c`.
+- `LICENSE.md`: the engine is GPL v3 with EA's additional terms, and so is this patch.
+
+The patch also adds a windowless self-test (`ModSelfTest.cpp`) that the custom generals are checked with, through `selftest.sh` in the main folder. It keeps the computer from randomly picking a custom general it has no plan for.
+
+## Building
+
+Install what the GeneralsX wiki lists for macOS, then:
+
+```bash
+git clone https://github.com/fbraz3/GeneralsX.git && cd GeneralsX
+git checkout -b cheat-menu 0dc1097c
+git apply path/to/generals-mods/CheatPanel/cheat-panel.patch
+cmake --preset macos-vulkan -DRTS_DEBUG_CHEATS=ON
+cmake --build build/macos-vulkan --target z_generals
+./package-cheats-app.sh
+```
+
+The last step copies the installed `C&C GeneralsXZH.app` to `C&C GeneralsXZH - Cheats.app` and puts the new build inside it.

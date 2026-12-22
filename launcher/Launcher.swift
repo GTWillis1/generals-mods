@@ -3,7 +3,7 @@ import SwiftUI
 import AppKit
 
 struct Mod: Identifiable {
-    let id: String, name: String, summary: String, kind: String, order: Int, portrait: NSImage?
+    let id: String, name: String, summary: String, kind: String, icon: String, order: Int, portrait: NSImage?, environment: [String: String]
     let features: [(title: String, items: [String])]
 }
 
@@ -24,8 +24,8 @@ enum Game {
             let features = (j["features"] as? [[Any]] ?? []).compactMap { f -> (title: String, items: [String])? in
                 guard f.count == 2, let t = f[0] as? String, let i = f[1] as? [String] else { return nil }; return (t, i) }
             let picture = (j["portrait"] as? String).flatMap { NSImage(contentsOfFile: "\(folder)/\(name)/\($0)") }
-            return Mod(id: name, name: title, summary: j["summary"] as? String ?? "", kind: j["kind"] as? String ?? "tweak",
-                       order: j["order"] as? Int ?? 99, portrait: picture, features: features)
+            return Mod(id: name, name: title, summary: j["summary"] as? String ?? "", kind: j["kind"] as? String ?? "tweak", icon: j["icon"] as? String ?? "puzzlepiece",
+                       order: j["order"] as? Int ?? 99, portrait: picture, environment: j["environment"] as? [String: String] ?? [:], features: features)
         }.sorted { ($0.order, $0.name) < ($1.order, $1.name) }
     }
 
@@ -36,9 +36,10 @@ enum Game {
 
     /// Merges the chosen mods and works out how to start the game. Slow the first time, so call it off the main thread.
     static func prepare(_ chosen: [Mod]) throws -> Launch {
-        let files = chosen.filter { $0.kind != "engine" }, cheats = chosen.contains { $0.kind == "engine" }
+        // the cheat panel and the game modes are part of the modded game itself, so there is nothing to merge for them
+        let files = chosen.filter { $0.kind != "engine" && $0.kind != "mode" }, cheats = chosen.contains { $0.kind == "engine" }
         // custom generals need the modded game for their portraits, and so the computer never picks them at random
-        let app = cheats || files.contains { $0.kind == "general" } ? modded : normal
+        let app = chosen.contains { $0.kind != "tweak" } ? modded : normal
         guard FileManager.default.fileExists(atPath: app) else { throw fail("The game app is missing:\n\(app)") }
         var arguments: [String] = []
         if !files.isEmpty {
@@ -50,7 +51,9 @@ enum Game {
             guard p.terminationStatus == 0 else { throw fail("The mods couldn't be merged.\n\n" + String(decoding: message, as: UTF8.self).suffix(700)) }
             arguments = ["-mod", output]
         }
-        return Launch(app: app, arguments: arguments, environment: app == modded && !cheats ? ["GX_HIDE_CHEATS": "1"] : [:])
+        var environment = chosen.reduce(into: [String: String]()) { $0.merge($1.environment) { a, _ in a } }
+        if app == modded && !cheats { environment["GX_HIDE_CHEATS"] = "1" }
+        return Launch(app: app, arguments: arguments, environment: environment)
     }
 
     static func start(_ launch: Launch) async throws {
@@ -93,7 +96,7 @@ struct Row: View {
                 Toggle(mod.name, isOn: on).toggleStyle(.checkbox).labelsHidden()
                 Group {
                     if let p = mod.portrait { Image(nsImage: p).resizable().scaledToFill() }
-                    else { ZStack { Rectangle().fill(.quaternary); Image(systemName: mod.kind == "engine" ? "slider.horizontal.3" : mod.kind == "general" ? "person.fill" : "dollarsign").font(.title2).foregroundStyle(.secondary) } }
+                    else { ZStack { Rectangle().fill(.quaternary); Image(systemName: mod.icon).font(.title2).foregroundStyle(.secondary) } }
                 }.frame(width: 52, height: 52).clipShape(RoundedRectangle(cornerRadius: 6))
                 VStack(alignment: .leading, spacing: 2) { Text(mod.name).font(.headline); Text(mod.summary).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 Spacer(minLength: 8)
@@ -141,11 +144,11 @@ struct Main: View {
     var window: NSWindow!
     func applicationDidFinishLaunching(_ n: Notification) {
         let args = CommandLine.arguments, model = Model()
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 520), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 680), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Generals Mod Launcher"; window.contentView = NSHostingView(rootView: Main(model: model)); window.center(); window.isReleasedWhenClosed = false
         if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 {   // draws the window to a file, for checking the layout
             if args.count > i + 2 { model.open = args[i + 2] }
-            window.setContentSize(NSSize(width: 580, height: args.count > i + 2 ? 900 : 520)); window.orderBack(nil)
+            window.setContentSize(NSSize(width: 580, height: args.count > i + 2 ? 900 : 680)); window.orderBack(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { let v = self.window.contentView!, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[i + 1])); exit(0) }
             return
         }

@@ -1699,10 +1699,10 @@ index 0000000..ba87c40
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..e31506d
+index 0000000..fa24191
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,1051 @@
+@@ -0,0 +1,1114 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -1972,6 +1972,12 @@ index 0000000..e31506d
 +		return;
 +	if (since == 0)
 +		ThePartitionManager->revealMapForPlayerPermanently( ThePlayerList->getLocalPlayer()->getPlayerIndex() );
++	Coord3D spot = { 0, 0, 0 };	// "@470 3440" is a place instead of an object
++	if (since % 90 <= 75 && sscanf( names[ at ].c_str(), "@%f %f", &spot.x, &spot.y ) == 2)
++	{
++		spot.z = TheTerrainLogic->getGroundHeight( spot.x, spot.y );
++		TheTacticalView->lookAt( &spot );
++	}
 +	if (since % 90 >= 10 && since % 90 <= 75)	// again each frame, or a mouse at the edge scrolls the view away
 +		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 +			if (names[ at ] == obj->getTemplate()->getName().str() && (!s_lookOnlyBig || obj->getBodyModule()->getMaxHealth() > 2000.0f))
@@ -2009,6 +2015,9 @@ index 0000000..e31506d
 +	GameSlot slot;
 +	slot.setState( SLOT_PLAYER, UnicodeString( L"SelfTest" ) );
 +	slot.setPlayerTemplate( human );
++	const char *ours = getenv( "GX_SELFTEST_START" );	// our start position, counted from 1
++	if (ours)
++		slot.setStartPos( atoi( ours ) - 1 );
 +	TheSkirmishGameInfo->setSlot( 0, slot );
 +	GameSlot ai;
 +	ai.setState( SLOT_EASY_AI );
@@ -2025,15 +2034,26 @@ index 0000000..e31506d
 +	for (Int i = 1; i <= count; ++i)
 +	{
 +		if (count > 1)
-+			ai.setTeamNumber( ally && i == count ? 0 : 1 );
++			ai.setTeamNumber( ally && i == count ? 0 : getenv( "GX_SELFTEST_FFA" ) ? -1 : 1 );
++		if (ours)	// everyone else takes the other start positions in order
++			ai.setStartPos( i <= atoi( ours ) - 1 ? i - 1 : i );
 +		TheSkirmishGameInfo->setSlot( i, ai );
 +	}
 +
 +	const char *map = getenv( "GX_SELFTEST_MAP" );
 +	if (!map)
 +		map = "maps\\tournament desert\\tournament desert.map";
++	else if (!TheFileSystem->doesFileExist( map ))	// part of a name is enough for a map of your own
++		for (MapCache::const_iterator it = TheMapCache->begin(); it != TheMapCache->end(); ++it)
++			if (strstr( it->first.str(), map ))
++			{
++				map = it->first.str();
++				break;
++			}
 +	const MapMetaData *md = TheMapCache->findMap( map );
-+	REPORT( "map %s", md ? "found" : "MISSING" );
++	if (md)
++		REPORT( "map has %d players", md->m_numPlayers );
++	REPORT( "map %s, file %s: %s", md ? "found" : "MISSING", TheFileSystem->doesFileExist( map ) ? "opens" : "does not open", map );
 +	TheSkirmishGameInfo->setMap( map );
 +	TheSkirmishGameInfo->setMapCRC( md ? md->m_CRC : 0 );
 +	TheSkirmishGameInfo->setMapSize( md ? md->m_filesize : 0 );
@@ -2144,6 +2164,47 @@ index 0000000..e31506d
 +	}
 +}
 +
++/// What a player has: buildings and their middle, dozers and other units, and how close its units are to a place.
++struct Holding { Int buildings, units; Coord3D middle; Coord3D near; Real nearest; std::string names; };
++void countHolding( Object *obj, void *data )
++{
++	Holding *h = static_cast<Holding *>( data );
++	if (obj->isEffectivelyDead() || obj->isKindOf( KINDOF_PROJECTILE ))
++		return;
++	const Coord3D at = *obj->getPosition();
++	if (obj->isKindOf( KINDOF_STRUCTURE ))
++	{
++		++h->buildings;
++		h->middle.x += at.x;
++		h->middle.y += at.y;
++		h->names += std::string( " " ) + obj->getTemplate()->getName().str();
++	}
++	else if (!obj->isKindOf( KINDOF_AIRCRAFT ) && (obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_INFANTRY )))
++	{
++		++h->units;
++		h->nearest = min( h->nearest, (Real)hypot( at.x - h->near.x, at.y - h->near.y ) );
++	}
++}
++
++/// GX_SELFTEST_NEARTO="470,3440": also say where everybody's base is and how close their ground units got to this point.
++void reportHoldings()
++{
++	Coord3D near = { 0, 0, 0 };
++	sscanf( getenv( "GX_SELFTEST_NEARTO" ), "%f,%f", &near.x, &near.y );
++	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++	{
++		Player *p = ThePlayerList->getNthPlayer( i );
++		if (p != ThePlayerList->getLocalPlayer() && !p->isSkirmishAIPlayer())
++			continue;
++		Holding h = { 0, 0, { 0, 0, 0 }, near, 99999.0f, "" };
++		p->iterateObjects( countHolding, &h );
++		const Int n = max( 1, h.buildings );
++		REPORT( "start %d: %d buildings around %d,%d, %d ground units, closest %d away, earned $%d", p->getMpStartIndex() + 1, h.buildings, (int)(h.middle.x / n), (int)(h.middle.y / n),
++			h.units, (int)h.nearest, (int)p->getScoreKeeper()->getTotalMoneyEarned() );
++		REPORT( "start %d has%s", p->getMpStartIndex() + 1, h.names.c_str() );
++	}
++}
++
 +void watchMatch( UnsignedInt lastFrame )
 +{
 +	if (getenv( "GX_SELFTEST_PRESS" ))
@@ -2157,6 +2218,8 @@ index 0000000..e31506d
 +	if (frame >= nextReport)
 +	{
 +		nextReport = frame + (getenv( "GX_SELFTEST_OFTEN" ) ? 300 : 1800);
++		if (getenv( "GX_SELFTEST_NEARTO" ))
++			reportHoldings();
 +		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
 +		{
 +			Player *p = ThePlayerList->getNthPlayer( i );

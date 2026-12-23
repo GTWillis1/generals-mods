@@ -1699,10 +1699,10 @@ index 0000000..ba87c40
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..fa24191
+index 0000000..47a5b10
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,1114 @@
+@@ -0,0 +1,1226 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -1714,6 +1714,7 @@ index 0000000..fa24191
 +
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 +
++#include <algorithm>
 +#include <chrono>
 +#include <cstdio>
 +#include <cstdlib>
@@ -1761,6 +1762,7 @@ index 0000000..fa24191
 +#include "GameLogic/Weapon.h"
 +#include "GameLogic/Module/AIUpdate.h"
 +#include "GameLogic/Module/BodyModule.h"
++#include "Common/ActionManager.h"
 +#include "GameLogic/Module/SpecialPowerModule.h"
 +#include "GameNetwork/GameInfo.h"
 +
@@ -2187,8 +2189,42 @@ index 0000000..fa24191
 +}
 +
 +/// GX_SELFTEST_NEARTO="470,3440": also say where everybody's base is and how close their ground units got to this point.
++/** GX_SELFTEST_ZONES="gate 660 2400 860 2650;...": how many computer ground units stand in each box, and how many
++	of those have not moved since the last report. */
++void reportZones( const char *zones )
++{
++	static std::map<ObjectID, Coord3D> last;
++	std::map<ObjectID, Coord3D> now;
++	std::string line;
++	for (const char *at = zones; at && *at; at = strchr( at, ';' ) ? strchr( at, ';' ) + 1 : nullptr)
++	{
++		char name[ 32 ] = "";
++		Real x0, y0, x1, y1;
++		if (sscanf( at, "%31s %f %f %f %f", name, &x0, &y0, &x1, &y1 ) != 5)
++			break;
++		Int inside = 0, still = 0;
++		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
++		{
++			const Coord3D pos = *obj->getPosition();
++			if (!obj->getControllingPlayer() || !obj->getControllingPlayer()->isSkirmishAIPlayer() || obj->isEffectivelyDead() || obj->isAboveTerrain() ||
++					!(obj->isKindOf( KINDOF_VEHICLE ) || obj->isKindOf( KINDOF_INFANTRY )) || pos.x < x0 || pos.x >= x1 || pos.y < y0 || pos.y >= y1)
++				continue;
++			++inside;
++			const auto was = last.find( obj->getID() );
++			if (was != last.end() && fabs( was->second.x - pos.x ) + fabs( was->second.y - pos.y ) < 15.0f)
++				++still;
++			now[ obj->getID() ] = pos;
++		}
++		line += std::string( "  " ) + name + " " + std::to_string( inside ) + " (" + std::to_string( still ) + " still)";
++	}
++	last = now;
++	REPORT( "zones at %d:%s", (int)(TheGameLogic->getFrame() / LOGICFRAMES_PER_SECOND), line.c_str() );
++}
++
 +void reportHoldings()
 +{
++	if (const char *zones = getenv( "GX_SELFTEST_ZONES" ))
++		reportZones( zones );
 +	Coord3D near = { 0, 0, 0 };
 +	sscanf( getenv( "GX_SELFTEST_NEARTO" ), "%f,%f", &near.x, &near.y );
 +	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
@@ -2205,8 +2241,84 @@ index 0000000..fa24191
 +	}
 +}
 +
++/** GX_SELFTEST_GIVE="Name,Name": every neutral object of these kinds is ours from the start, as if captured.
++	GX_SELFTEST_VISITORS="700 3400:Name,Name": enemies put down at a place after 20 seconds; says after 60 how they fared. */
++void giveAndVisit( UnsignedInt frame )
++{
++	Player *player = ThePlayerList->getLocalPlayer(), *enemy = nullptr;
++	const char *give = getenv( "GX_SELFTEST_GIVE" ), *visitors = getenv( "GX_SELFTEST_VISITORS" );
++	if (give && frame == 60)
++	{
++		Int given = 0;
++		const std::vector<std::string> names = splitList( give );
++		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
++			if (std::find( names.begin(), names.end(), obj->getTemplate()->getName().str() ) != names.end() && player->getRelationship( obj->getTeam() ) == NEUTRAL)
++			{
++				obj->setTeam( player->getDefaultTeam() );
++				++given;
++			}
++		REPORT( "given %d neutral objects", given );
++	}
++	// GX_SELFTEST_CAPTURE=Name: a Ranger walks up and captures the first of these the normal way
++	if (const char *capture = getenv( "GX_SELFTEST_CAPTURE" ))
++	{
++		static ObjectID target = INVALID_ID, ranger = INVALID_ID;
++		if (frame == 60)
++		{
++			player->addUpgrade( TheUpgradeCenter->findUpgrade( "Upgrade_InfantryCaptureBuilding" ), UPGRADE_STATUS_COMPLETE );
++			for (Object *obj = TheGameLogic->getFirstObject(); obj && target == INVALID_ID; obj = obj->getNextObject())
++				if (obj->getTemplate()->getName().compare( capture ) == 0)
++				{
++					target = obj->getID();
++					Coord3D at = *obj->getPosition();
++					at.x += 80.0f;
++					if (Object *man = spawn( "AmericaInfantryRanger", at, player ))
++						ranger = man->getID();
++				}
++		}
++		Object *prize = TheGameLogic->findObjectByID( target ), *man = TheGameLogic->findObjectByID( ranger );
++		static Bool ordered = FALSE;
++		if (frame >= 120 && frame <= 900 && frame % 30 == 0 && prize && man && !ordered)
++		{
++			// the same rule a click by the player has to pass; the power needs a moment to get ready
++			SpecialPowerModuleInterface *power = man->findSpecialPowerModuleInterface( SPECIAL_INFANTRY_CAPTURE_BUILDING );
++			ordered = TheActionManager->canCaptureBuilding( man, prize, CMD_FROM_PLAYER );
++			if (ordered || frame == 120 || frame == 900)
++				REPORT( "Ranger may capture %s at frame %d: %s (power %d%% ready)", capture, (int)frame, ordered ? "yes" : "NO", power ? (int)(power->getPercentReady() * 100) : -1 );
++			if (ordered)
++				power->doSpecialPowerAtObject( prize, 0 );
++		}
++		if (frame == 2100)
++			REPORT( "%s after 70 s: %s", capture, prize && prize->getControllingPlayer() == player ? "captured, ours" : "FAIL not ours" );
++	}
++	if (!visitors)
++		return;
++	if (frame == 600)
++	{
++		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++			if (ThePlayerList->getNthPlayer( i )->isSkirmishAIPlayer())
++				enemy = ThePlayerList->getNthPlayer( i );
++		Coord3D at = { 0, 0, 0 };
++		sscanf( visitors, "%f %f", &at.x, &at.y );
++		for (const std::string &name : splitList( strchr( visitors, ':' ) + 1 ))
++		{
++			at.x += 40.0f;
++			at.z = TheTerrainLogic->getGroundHeight( at.x, at.y );
++			if (Object *obj = enemy ? spawn( name.c_str(), at, enemy ) : nullptr)
++				s_watched.push_back( { obj->getID(), 0, 0, -1, obj->getBodyModule()->getHealth() } );
++			else
++				REPORT( "FAIL no visitor %s", name.c_str() );
++		}
++	}
++	if (frame > 600)
++		updateWatched( player, frame - 600 );
++	if (frame == 1800)
++		reportWatched();
++}
++
 +void watchMatch( UnsignedInt lastFrame )
 +{
++	giveAndVisit( TheGameLogic->getFrame() );
 +	if (getenv( "GX_SELFTEST_PRESS" ))
 +		pressCheats( TheGameLogic->getFrame() );
 +	static UnsignedInt nextReport = 0;

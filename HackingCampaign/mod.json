@@ -1,0 +1,45 @@
+{
+  "order": 10,
+  "name": "Campaign: The Hacking General",
+  "kind": "campaign",
+  "icon": "flag.checkered",
+  "maps": [
+    "Phishing Trip",
+    "Botnet",
+    "Blackout",
+    "Kernel Panic"
+  ],
+  "requires": [
+    "CustomMissions",
+    "HackingGeneral",
+    "ZeroDay"
+  ],
+  "summary": "Five missions in a row, with their own button in the Solo Play menu",
+  "features": [
+    [
+      "How to play",
+      [
+        "Tick it, press Play, then pick Solo Play, Hacking General and a difficulty",
+        "The missions follow each other, with a save offered after each one. As in the game's own campaigns you start each one at the first rank, but the last three hand you promotions at the start",
+        "Every mission is also in the Custom Mission list, to replay on its own",
+        "Zero Day is the only mission with a clock. In the others you can build for as long as you like: attacks answer what you do, or start slowly and only come from places you can take out"
+      ]
+    ],
+    [
+      "The missions",
+      [
+        "**1. Phishing Trip**: sneak Zero Day into the mailboxes around Prince Kassad's town. Each one pays out something different, and four passwords open his palace",
+        "**2. Zero Day**: break in, take down the firewall and hijack the Particle Cannon",
+        "**3. Botnet**: six factories send free units to whoever owns them. Take all six, hold them, then storm the server in the middle",
+        "**4. Blackout**: guard a satellite uplink through five transmissions at night. Each one starts only when you walk Zero Day up to it",
+        "**5. Kernel Panic**: capture a Particle Cannon, a SCUD Storm and a Nuclear Missile in any order, use them as you please, then fire all three at once"
+      ]
+    ],
+    [
+      "Difficulty",
+      [
+        "Easy, Normal and Hard change your funds, the size of the attacks and how often they come"
+      ]
+    ]
+  ]
+}

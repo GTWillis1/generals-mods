@@ -4,7 +4,7 @@ Mods for *Command & Conquer: Generals – Zero Hour*, played on a Mac through [G
 
 - **Three new generals**: [USA Drone General](#usa-drone-general), [GLA Tank General](#gla-tank-general) and [China Hacking General](#china-hacking-general)
 - **Two game modes**: [Survival](#survival-mode) and [Chaos](#chaos-mode)
-- **A solo mission**: [Zero Day](#mission-zero-day), for the hacking general
+- **A campaign**: [The Hacking General](#campaign-the-hacking-general), five solo missions with their own button in the Solo Play menu. [Zero Day](#mission-zero-day), the second one, can also be played on its own
 - **Three extras**: [Starting Cash](#starting-cash), [Custom Missions](#custom-missions) and an in-game [Cheat Panel](#cheat-panel)
 - **One launcher**: tick the mods you want and press Play
 
@@ -16,7 +16,7 @@ Open **Generals Mod Launcher**, tick any mix of mods, and press **Play**. It mer
 
 - New generals are under their own names in the Skirmish army list. Only you can play them; the computer never picks one.
 - Survival and Chaos change every Skirmish while they are ticked. Replays of those games won't play back correctly.
-- Zero Day is under Solo Play, Custom Mission while it is ticked. Unticking it and pressing Play takes it out of the game again.
+- The campaign is under Solo Play, Hacking General while it is ticked. Its missions are also under Solo Play, Custom Mission. Unticking it and pressing Play takes them out of the game again.
 - With nothing ticked, or only Starting Cash and Custom Missions, the launcher starts the regular game app. Everything else uses the modded one.
 - Mods change the game's rules, so online and LAN games only work if everyone has the same mods loaded.
 
@@ -260,6 +260,31 @@ Break in, take down a firewall, hijack a superweapon.
 
 Folder: [`ZeroDay`](ZeroDay)
 
+### Campaign: The Hacking General
+
+Five missions in a row, with their own button in the Solo Play menu.
+
+**How to play**
+
+- Tick it, press Play, then pick Solo Play, Hacking General and a difficulty
+- The missions follow each other, with a save offered after each one. As in the game's own campaigns you start each one at the first rank, but the last three hand you promotions at the start
+- Every mission is also in the Custom Mission list, to replay on its own
+- Zero Day is the only mission with a clock. In the others you can build for as long as you like: attacks answer what you do, or start slowly and only come from places you can take out
+
+**The missions**
+
+- **1. Phishing Trip**: sneak Zero Day into the mailboxes around Prince Kassad's town. Each one pays out something different, and four passwords open his palace
+- **2. Zero Day**: break in, take down the firewall and hijack the Particle Cannon
+- **3. Botnet**: six factories send free units to whoever owns them. Take all six, hold them, then storm the server in the middle
+- **4. Blackout**: guard a satellite uplink through five transmissions at night. Each one starts only when you walk Zero Day up to it
+- **5. Kernel Panic**: capture a Particle Cannon, a SCUD Storm and a Nuclear Missile in any order, use them as you please, then fire all three at once
+
+**Difficulty**
+
+- Easy, Normal and Hard change your funds, the size of the attacks and how often they come
+
+Folder: [`HackingCampaign`](HackingCampaign)
+
 <!-- /mods -->
 
 ## Setting up
@@ -284,6 +309,7 @@ The launcher builds each mod the first time you use it.
 | `combine.py` | Merges several mods into one, and writes the feature list above |
 | `modkit.py`, `w3dkit.py`, `bigtool.py` | Shared helpers for INI files, 3D models and `.big` archives |
 | `mapkit.py` | Reads and writes `.map` files: players, objects and scripts |
+| `missionkit.py` | Builds a solo mission from a short script, and catches mistakes such as goals nobody can capture |
 | `portraits/` | Draws the portraits for the drone and tank generals |
 | `selftest.sh` | Plays a windowless match to check a mod |
 

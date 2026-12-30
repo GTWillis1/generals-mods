@@ -4,40 +4,22 @@ GeneralsX already knows what the button does; older copies of the game just neve
 Usage: python3 build.py [output.big]"""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..'))
-from modkit import GAME, ini, package, read_big
+from modkit import GAME, ini, move_window, package, read_big, window
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '!CustomMissions.big')
-ROW = 40   # height of one menu row
+ROW = 40   # from one menu row to the next
 
 WINDOWS = read_big(os.path.join(GAME, 'WindowZH.big'))
 def layout(name): return WINDOWS['window\\menus\\' + name].decode('latin-1').replace('\r\n', '\n')
-
-def window(text, name):
-    """Start and end of one window's own block."""
-    at = text.index('NAME = "%s";' % name); lines = text[:at].split('\n')
-    i = max(k for k, l in enumerate(lines) if l.strip() == 'WINDOW'); start = len('\n'.join(lines[:i])) + 1
-    depth, end = 0, start
-    for line in text[start:].split('\n'):
-        end += len(line) + 1
-        if line.strip() == 'WINDOW': depth += 1
-        elif line.strip() == 'END':
-            depth -= 1
-            if not depth: return start, end
-    raise AssertionError(name)
-
-def reshape(text, name, top=0, bottom=0):
-    """Move a window's top and bottom edges down."""
-    m = re.search(r'(SCREENRECT = UPPERLEFT: \d+ )(\d+)(,\n[ \t]*BOTTOMRIGHT: \d+ )(\d+)(,\n[^\n]*\n[ \t]*NAME = "%s";)' % re.escape(name), text); assert m, name
-    return text[:m.start()] + m.group(1) + str(int(m.group(2)) + top) + m.group(3) + str(int(m.group(4)) + bottom) + m.group(5) + text[m.end():]
 
 # ---- the button, under Skirmish --------------------------------------------------------------------
 main = layout('mainmenu.wnd')
 a, b = window(main, 'MainMenu.wnd:ButtonSkirmish')
 button = main[a:b].replace('MainMenu.wnd:ButtonSkirmish', 'MainMenu.wnd:ButtonCustomMission').replace('GUI:SkirmishLower', 'TOOLTIP:CustomMission').replace('"GUI:Skirmish"', '"GUI:CustomMission"')
-button = reshape(button, 'MainMenu.wnd:ButtonCustomMission', ROW, ROW)
+button = move_window(button, 'MainMenu.wnd:ButtonCustomMission', ROW)
 main = main[:b] + re.search(r'[ \t]*CHILD\n$', main[:a]).group(0) + button + main[b:]
-main = reshape(main, 'MainMenu.wnd:ButtonSingleBack', ROW, ROW)
-for name in ('MapBorder', 'EarthMap'): main = reshape(main, 'MainMenu.wnd:' + name, 0, ROW)
+main = move_window(main, 'MainMenu.wnd:ButtonSingleBack', ROW)
+for name in ('MapBorder', 'EarthMap'): main = move_window(main, 'MainMenu.wnd:' + name, 0, ROW)
 assert main.count('ButtonCustomMission') == 1
 
 # ---- it appears and disappears together with the Skirmish button ---------------------------------------

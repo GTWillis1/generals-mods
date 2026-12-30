@@ -37,7 +37,7 @@ enum Game {
     /// Merges the chosen mods and works out how to start the game. Slow the first time, so call it off the main thread.
     static func prepare(_ chosen: [Mod]) throws -> Launch {
         // the cheat panel and the game modes are part of the modded game itself, so there is nothing to merge for them
-        let files = chosen.filter { ["tweak", "general"].contains($0.kind) }, missions = chosen.filter { $0.kind == "mission" }, cheats = chosen.contains { $0.kind == "engine" }
+        let files = chosen.filter { ["tweak", "general", "campaign"].contains($0.kind) }, missions = chosen.filter { ["mission", "campaign"].contains($0.kind) }, cheats = chosen.contains { $0.kind == "engine" }
         // custom generals need the modded game for their portraits, and so the computer never picks them at random
         let app = chosen.contains { $0.kind != "tweak" } ? modded : normal
         guard FileManager.default.fileExists(atPath: app) else { throw fail("The game app is missing:\n\(app)") }

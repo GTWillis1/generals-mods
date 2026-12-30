@@ -15,10 +15,48 @@ index a76b387..074e8c2 100644
  	Real factionModifier = 1 + player->getProductionCostChangePercent( getName() );
  	factionModifier *= player->getProductionCostChangeBasedOnKindOf( m_kindof );
 diff --git a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
-index 89be40b..c7c8738 100644
+index 89be40b..cdcc580 100644
 --- a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 +++ b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
-@@ -1326,7 +1326,12 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
+@@ -477,6 +477,22 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
+ 	if ( m_videoStream == nullptr )
+ 	{
+ 		m_percent->winHide(TRUE);
++		if (mission->m_missionObjectivesLabel[0].isNotEmpty())
++		{
++			// a mod campaign without movies: show where we are going and why, on China's background
++			GameWindow *parent = TheWindowManager->winGetWindowFromId( m_loadScreen, TheNameKeyGenerator->nameToKey( "SinglePlayerLoadScreen.wnd:ParentSinglePlayerLoadScreen" ) );
++			const Image *background = TheMappedImageCollection->findImageByName( "MissionLoad_China" );
++			const Image *bar = TheMappedImageCollection->findImageByName( "LoadingBar_ProgressCenter1" );
++			if (parent && background)
++				parent->winSetEnabledImage( 0, background );
++			if (bar)
++				m_progressBar->winSetEnabledImage( 6, bar );
++			m_objectiveWin->winHide( FALSE );
++			for (i = 0; i < MAX_OBJECTIVE_LINES; ++i)
++				GadgetStaticTextSetText( m_objectiveLines[i], m_unicodeObjectiveLines[i] );
++			TheWindowManager->update();
++			TheDisplay->draw();
++		}
+ 		return;
+ 	}
+ 
+@@ -679,6 +695,14 @@ void SinglePlayerLoadScreen::update( Int percent )
+ 	GadgetProgressBarSetProgress(m_progressBar, percent);
+ 	GadgetStaticTextSetText(m_percent, per);
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	extern Bool g_modSelfTestPicture;		// the automated check wants to see this screen
++	static Int lastPercent = 0;
++	if (lastPercent < 40 && percent >= 40 && getenv( "GX_SELFTEST_CAMPAIGN" ))
++		g_modSelfTestPicture = TRUE;
++	lastPercent = percent;
++#endif
++
+ 	// Do this last!
+ 	LoadScreen::update( percent );
+ }
+@@ -1326,7 +1350,12 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
  		else if (pt->getName() == "FactionObserver")
  			portrait = nullptr;
  		else
@@ -32,7 +70,7 @@ index 89be40b..c7c8738 100644
  
  		localName = pt->getDisplayName();
  	}
-@@ -1597,7 +1602,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
+@@ -1597,7 +1626,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
  		else if (pt->getName() == "FactionObserver")
  			portrait = nullptr;
  		else
@@ -60,7 +98,7 @@ index e1c466c..142561d 100644
  		if (result.m_decal)
  		{
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
-index 7d54f61..47c937c 100644
+index 7d54f61..1315862 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
 @@ -2173,6 +2173,10 @@ void W3DDisplay::step()
@@ -74,7 +112,21 @@ index 7d54f61..47c937c 100644
  // W3DDisplay::draw ===========================================================
  /** Draw the entire W3D Display */
  //=============================================================================
-@@ -2490,6 +2494,14 @@ AGAIN:
+@@ -2373,6 +2377,13 @@ AGAIN:
+ 					TheInGameUI->draw();
+ 					if( TheMouse )
+ 						TheMouse->draw();	//keep applying the current cursor style so it remains hidden if needed.
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++					if (g_modSelfTestPicture)
++					{
++						g_modSelfTestPicture = FALSE;
++						takeScreenShot( SCREENSHOT_JPEG, DEFAULT_JPEG_QUALITY );
++					}
++#endif
+ 					WW3D::End_Render();
+ 					continue;
+ 				}
+@@ -2490,6 +2501,14 @@ AGAIN:
  				}
  #endif
  				// render is all done!
@@ -890,6 +942,59 @@ index 0000000..a4a5630
 +}
 +
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
+index 8321b43..ecd3847 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/GUICallbacks/Menus/MainMenu.cpp
+@@ -143,6 +143,7 @@ static NameKeyType buttonChallengeID = NAMEKEY_INVALID;
+ static NameKeyType buttonUSAID = NAMEKEY_INVALID;
+ static NameKeyType buttonGLAID = NAMEKEY_INVALID;
+ static NameKeyType buttonChinaID = NAMEKEY_INVALID;
++static NameKeyType buttonHackingID = NAMEKEY_INVALID;	// the mod campaign; only there when its mod adds the button
+ static NameKeyType buttonUSARecentSaveID = NAMEKEY_INVALID;
+ static NameKeyType buttonUSALoadGameID = NAMEKEY_INVALID;
+ static NameKeyType buttonGLARecentSaveID = NAMEKEY_INVALID;
+@@ -809,6 +810,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
+ 	buttonUSAID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonUSA" );
+ 	buttonGLAID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonGLA" );
+ 	buttonChinaID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonChina" );
++	buttonHackingID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonHackingGeneral" );
+ 	buttonUSARecentSaveID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonUSARecentSave" );
+ 	buttonUSALoadGameID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonUSALoadGame" );
+ 	buttonGLARecentSaveID = TheNameKeyGenerator->nameToKey( "MainMenu.wnd:ButtonGLARecentSave" );
+@@ -1682,7 +1684,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
+ //				showFrames = 0;
+ //				showSide = SHOW_GLA;
+ 			}
+-			else if(controlID == buttonChinaID)
++			else if(controlID == buttonChinaID || controlID == buttonHackingID)
+ 			{
+ 				if(dontAllowTransitions && !campaignSelected)
+ 				{
+@@ -1787,7 +1789,7 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
+ 				TheTransitionHandler->reverse("MainMenuFactionGLA");
+ 				//showSelectiveButtons(SHOW_NONE);
+ 			}
+-			else if(controlID == buttonChinaID)
++			else if(controlID == buttonChinaID || controlID == buttonHackingID)
+ 			{
+ 				if(dontAllowTransitions && !campaignSelected && showLogo)
+ 				{
+@@ -2215,12 +2217,12 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
+ 
+ //				setupGameStart(TheCampaignManager->getCurrentMap());
+ 			}
+-			else if(controlID == buttonChinaID)
++			else if(controlID == buttonChinaID || controlID == buttonHackingID)
+ 			{
+ 				if(campaignSelected || dontAllowTransitions)
+ 					break;
+ 				setDifficultyMenuCustomAIVisible(FALSE);
+-				TheCampaignManager->setCampaign( "China" );
++				TheCampaignManager->setCampaign( controlID == buttonHackingID ? "HackingGeneral" : "China" );
+ #ifdef _CAMPEA_DEMO
+ 				TheCampaignManager->setCampaign( "MD_GLA_3_DEMO" );
+ #endif
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModGameModes.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModGameModes.cpp
 new file mode 100644
 index 0000000..ba87c40
@@ -1699,10 +1804,10 @@ index 0000000..ba87c40
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..47a5b10
+index 0000000..cb40089
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,1226 @@
+@@ -0,0 +1,1446 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -1710,6 +1815,7 @@ index 0000000..47a5b10
 +
 +#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 +
++#include "GameClient/Mouse.h"
 +#include "GameClient/CheatPanel.h"
 +
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
@@ -1752,6 +1858,7 @@ index 0000000..47a5b10
 +#include "GameClient/ModGameModes.h"
 +#include "GameClient/Shell.h"
 +#include "GameClient/View.h"
++#include "GameLogic/AIPathfind.h"
 +#include "GameLogic/Damage.h"
 +#include "GameLogic/GameLogic.h"
 +#include "GameLogic/Object.h"
@@ -2112,6 +2219,12 @@ index 0000000..47a5b10
 +		static_cast<std::vector<ObjectID> *>( data )->push_back( obj->getID() );
 +}
 +
++void collectDefenses( Object *obj, void *list )
++{
++	if (obj->isKindOf( KINDOF_FS_BASE_DEFENSE ) || obj->isKindOf( KINDOF_DEMOTRAP ))
++		static_cast<std::vector<ObjectID> *>( list )->push_back( obj->getID() );
++}
++
 +/** GX_SELFTEST_PRESS="60 enemy,90 enemy,100 kill": cheat buttons to press, each after a number of game seconds.
 +	"kill" kills two enemy units and says later whether they were cleared away. */
 +void pressCheats( UnsignedInt frame )
@@ -2396,6 +2509,8 @@ index 0000000..47a5b10
 +	static UnsignedInt nextReport = 0, lookUntil = 0, endingSince = 0;
 +	static Coord3D lookAt;
 +	static const std::vector<std::string> steps = splitList( getenv( "GX_SELFTEST_STEPS" ) );
++	if (!wait && !TheGlobalData->m_headless && !windowNamed( "MainMenu.wnd:MainMenuParent" ))
++		return;		// the map behind the menu is still loading
 +	if (++wait < 20)
 +		return;
 +	if (wait == 20)
@@ -2414,6 +2529,8 @@ index 0000000..47a5b10
 +			return;
 +		}
 +		const char *level = getenv( "GX_SELFTEST_LEVEL" );
++		if (TheGameLogic->isInGame())
++			TheGameLogic->clearGameData();		// the battle behind the menu counts as a game
 +		TheWritableGlobalData->m_pendingFile = found;
 +		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
 +		msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
@@ -2491,7 +2608,8 @@ index 0000000..47a5b10
 +		else if (what == "picture")
 +		{
 +			const Coord3D at = TheTacticalView->getPosition();
-+			REPORT( "camera at %d,%d", (int)at.x, (int)at.y );
++			const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
++			REPORT( "camera at %d,%d, pointer at %d,%d", (int)at.x, (int)at.y, (int)mouse.x, (int)mouse.y );
 +			picture();
 +		}
 +		else if (what == "save")
@@ -2508,7 +2626,71 @@ index 0000000..47a5b10
 +		else if (what == "press")
 +			CheatPanelTestPress( a );
 +		else if (what == "wipe")
++		{
 +			player->iterateObjects( killBuilding, nullptr );
++			if (!strcmp( a, "all" ))		// wipe all: our units too
++			{
++				std::vector<ObjectID> units;
++				player->iterateObjects( collectMobile, &units );
++				for (ObjectID id : units)
++					if (Object *unit = TheGameLogic->findObjectByID( id ))
++						unit->kill();
++			}
++		}
++		else if (what == "win")
++		{
++			TheCampaignManager->SetVictorious( TRUE );
++			TheScriptEngine->startEndGameTimer();
++		}
++		else if (what == "cash")
++			player->getMoney()->deposit( atoi( a ) );
++		else if (what == "make")		// make Template x y: a new unit of ours
++		{
++			Coord3D at;
++			at.set( (Real)atof( b ), (Real)atof( c ), 0.0f );
++			if (!spawn( a, at, player ))
++				REPORT( "FAIL no object %s", a );
++		}
++		else if (what == "army")		// army x y: every unit of ours attacks its way there
++		{
++			std::vector<ObjectID> units;
++			player->iterateObjects( collectMobile, &units );
++			Coord3D to;
++			to.set( (Real)atof( a ), (Real)atof( b ), 0.0f );
++			to.z = TheTerrainLogic->getGroundHeight( to.x, to.y );
++			for (ObjectID id : units)
++				if (Object *unit = TheGameLogic->findObjectByID( id ))
++					if (unit->getAI() && !unit->isKindOf( KINDOF_DOZER ))
++						unit->getAI()->aiAttackMoveToPosition( &to, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
++		}
++		else if (what == "slay")		// slay [all]: every enemy unit dies, with "all" the defenses too
++		{
++			std::vector<ObjectID> units;
++			for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++				if (player->getRelationship( ThePlayerList->getNthPlayer( i )->getDefaultTeam() ) == ENEMIES)
++				{
++					ThePlayerList->getNthPlayer( i )->iterateObjects( collectMobile, &units );
++					if (!strcmp( a, "all" ))
++						ThePlayerList->getNthPlayer( i )->iterateObjects( collectDefenses, &units );
++				}
++			for (ObjectID id : units)
++				if (Object *unit = TheGameLogic->findObjectByID( id ))
++					unit->kill();
++			REPORT( "%d enemy units killed", (int)units.size() );
++		}
++		else if (what == "reach")		// reach Unit x y: can this unit find a way there?
++		{
++			Coord3D to;
++			to.set( (Real)atof( b ), (Real)atof( c ), 0.0f );
++			to.z = TheTerrainLogic->getGroundHeight( to.x, to.y );
++			const Bool way = obj && obj->getAI() && TheAI->pathfinder()->clientSafeQuickDoesPathExist( obj->getAI()->getLocomotorSet(), obj->getPosition(), &to );
++			REPORT( "%s %s can reach %d,%d", way ? "ok  " : "FAIL", a, (int)to.x, (int)to.y );
++		}
++		else if (what == "counter")
++		{
++			const TCounter *counter = TheScriptEngine->getCounter( AsciiString( a ) );
++			REPORT( "counter %s is %d", a, counter ? (int)counter->value : -999 );
++		}
 +		else if (!obj)
 +			REPORT( "FAIL no unit %s", a );
 +		else if (what == "move" && obj->getAI())
@@ -2526,6 +2708,18 @@ index 0000000..47a5b10
 +		}
 +		else if (what == "give")
 +			obj->setTeam( player->getDefaultTeam() );
++		else if (what == "fire")		// fire Building Power x y
++		{
++			Real x = 0.0f, y = 0.0f;
++			sscanf( steps[ next - 1 ].c_str(), "%*d %*s %*s %*s %f %f", &x, &y );
++			Coord3D to;
++			to.set( x, y, TheTerrainLogic->getGroundHeight( x, y ) );
++			const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplate( b );
++			SpecialPowerModuleInterface *module = power ? obj->getSpecialPowerModule( power ) : nullptr;
++			REPORT( "%s %s ready=%d", module ? "ok  " : "FAIL", b, module ? (int)module->isReady() : -1 );
++			if (module)
++				obj->doSpecialPowerAtLocation( power, &to, 0.0f, 0 );
++		}
 +		else if (what == "kill")
 +			obj->kill();
 +	}
@@ -2539,6 +2733,132 @@ index 0000000..47a5b10
 +	{
 +		REPORT( "mission stopped at second %d", second );
 +		REPORT( "DONE" );
++		TheGameEngine->setQuitting( TRUE );
++	}
++}
++
++void startCampaignMission()
++{
++	const Mission *mission = TheCampaignManager->getCurrentMission();
++	for (Int i = 0; mission && i < MAX_OBJECTIVE_LINES; ++i)
++		if (mission->m_missionObjectivesLabel[ i ].isNotEmpty())
++			REPORT( "     loading screen: %ls", TheGameText->fetch( mission->m_missionObjectivesLabel[ i ] ).str() );
++	if (mission)
++		REPORT( "     place: %ls", TheGameText->fetch( mission->m_locationNameLabel ).str() );
++	TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
++	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
++	msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
++	msg->appendIntegerArgument( TheCampaignManager->getGameDifficulty() );
++	msg->appendIntegerArgument( TheCampaignManager->getRankPoints() );
++	InitRandom( 0 );
++}
++
++/** GX_SELFTEST_CAMPAIGN=ButtonName: presses that button in the Solo Play menu, picks Normal, wins each mission after
++	a few seconds and presses Continue on the score screen until the campaign is over. */
++void playCampaign()
++{
++	static int wait = 0, quiet = 0, missions = 0;
++	static UnsignedInt wonAt = 0;
++	static Bool overlay = FALSE;
++	const Bool noMenus = TheGlobalData->m_headless;		// without a window there are no buttons, so do what they do
++	GameWindow *menu = windowNamed( "MainMenu.wnd:MainMenuParent" );
++	static time_t lastBeat = 0;
++	static int beats = 0;
++	++beats;
++	if (!noMenus && time( nullptr ) >= lastBeat + 10)		// a covered window runs very slowly, so say how fast this one goes
++	{
++		if (lastBeat)
++			REPORT( "%d ticks in %d s, in front=%d, paused=%d, frame %d", beats, (int)(time( nullptr ) - lastBeat), (int)TheGameEngine->isActive(), (int)TheGameLogic->isGamePaused(), (int)TheGameLogic->getFrame() );
++		lastBeat = time( nullptr );
++		beats = 0;
++	}
++	if (!noMenus && !menu && !wait)
++		return;		// the intro is still playing
++	++wait;
++	if (noMenus && wait == 40)
++	{
++		TheCampaignManager->setCampaign( strncmp( getenv( "GX_SELFTEST_CAMPAIGN" ), "Button", 6 ) ? getenv( "GX_SELFTEST_CAMPAIGN" ) : getenv( "GX_SELFTEST_CAMPAIGN" ) + 6 );
++		TheCampaignManager->setGameDifficulty( DIFFICULTY_NORMAL );
++		const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
++		REPORT( "%s campaign '%ls', first map %s", campaign ? "ok  " : "FAIL", campaign ? TheGameText->fetch( campaign->m_campaignNameLabel ).str() : L"", TheCampaignManager->getCurrentMap().str() );
++		startCampaignMission();
++		wait = 430;
++	}
++	if (noMenus && wait < 430)
++		return;
++	if (wait == 30 && !TheGlobalData->m_headless)
++		if (GameWindow *button = windowNamed( "MainMenu.wnd:ButtonSinglePlayer" ))
++			TheWindowManager->winSendSystemMsg( menu, GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
++	if (wait == 235)
++		picture();
++	if (wait == 240 || wait == 420)
++	{
++		const std::string name = wait == 240 ? std::string( "MainMenu.wnd:" ) + getenv( "GX_SELFTEST_CAMPAIGN" ) : "MainMenu.wnd:ButtonMedium";
++		GameWindow *button = windowNamed( name.c_str() );
++		REPORT( "%s button %s '%ls'", button ? "ok  " : "FAIL", name.c_str(), button ? button->winGetText().str() : L"" );
++		if (wait == 420)
++			picture();
++		if (button)
++			TheWindowManager->winSendSystemMsg( menu, GBM_SELECTED, (WindowMsgData)button, button->winGetWindowId() );
++		const Campaign *campaign = TheCampaignManager->getCurrentCampaign();
++		REPORT( "%s campaign '%ls', first map %s", campaign ? "ok  " : "FAIL", campaign ? TheGameText->fetch( campaign->m_campaignNameLabel ).str() : L"", TheCampaignManager->getCurrentMap().str() );
++	}
++	if (wait < 430)
++		return;
++	const UnsignedInt frame = TheGameLogic->getFrame();
++	if (TheGameLogic->isInSinglePlayerGame() && !TheGameLogic->isLoadingMap() && frame > 60)
++	{
++		quiet = 0;
++		if (!wonAt || frame < wonAt)
++		{
++			wonAt = frame;
++			Player *player = ThePlayerList->getLocalPlayer();
++			REPORT( "ok   mission %d running: %s, we are %s, experience %d, rank %d, $%d", ++missions, TheGlobalData->m_mapName.str(), player->getPlayerTemplate()->getName().str(),
++				(int)player->getSkillPoints(), (int)player->getRankLevel(), (int)player->getMoney()->countMoney() );
++			overlay = FALSE;
++		}
++		if (frame > wonAt + 90 && !overlay)
++		{
++			overlay = TRUE;
++			TheCampaignManager->SetVictorious( TRUE );
++			if (noMenus)
++				TheCampaignManager->setRankPoints( ThePlayerList->getLocalPlayer()->getSkillPoints() );
++			TheScriptEngine->startEndGameTimer();
++		}
++		return;
++	}
++	if (noMenus)
++	{
++		if (++quiet == 60 && overlay)
++		{
++			TheCampaignManager->gotoNextMission();
++			wonAt = 0;
++			if (TheCampaignManager->getCurrentMap().isEmpty())
++				REPORT( "campaign over after %d missions", missions );
++			else
++				startCampaignMission();
++		}
++		if (quiet > 1500)
++		{
++			REPORT( "DONE after %d missions", missions );
++			TheGameEngine->setQuitting( TRUE );
++		}
++		return;
++	}
++	GameWindow *next = windowNamed( "ScoreScreen.wnd:ButtonContinue" ), *score = windowNamed( "ScoreScreen.wnd:ParentScoreScreen" );
++	if (quiet == 190 && next)
++		picture();		// before the button is pressed, which clears the screen
++	if (++quiet == 200 && next && score && !next->winIsHidden())
++	{
++		REPORT( "score screen after mission %d: button '%ls', next map %s, experience kept %d", missions, next->winGetText().str(), TheCampaignManager->getCurrentMap().str(), (int)TheCampaignManager->getRankPoints() );
++		wonAt = 0;
++		if (TheCampaignManager->getCurrentMap().isEmpty())
++			REPORT( "campaign over after %d missions", missions );
++		TheWindowManager->winSendSystemMsg( score, GBM_SELECTED, (WindowMsgData)next, next->winGetWindowId() );
++	}
++	if (quiet > 1500)
++	{
++		REPORT( "DONE after %d missions", missions );
 +		TheGameEngine->setQuitting( TRUE );
 +	}
 +}
@@ -2600,6 +2920,11 @@ index 0000000..47a5b10
 +	if (getenv( "GX_SELFTEST_MISSION" ))
 +	{
 +		playMission();
++		return;
++	}
++	if (getenv( "GX_SELFTEST_CAMPAIGN" ))
++	{
++		playCampaign();
 +		return;
 +	}
 +	if (getenv( "GX_SELFTEST_MENU" ))

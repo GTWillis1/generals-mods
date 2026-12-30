@@ -110,6 +110,24 @@ def portrait(faction, png):
   Status = NONE
 End''' % (faction, faction, w, h)}
 
+def window(text, name):
+    """Start and end of one window's own block."""
+    at = text.index('NAME = "%s";' % name); lines = text[:at].split('\n')
+    i = max(k for k, l in enumerate(lines) if l.strip() == 'WINDOW'); start = len('\n'.join(lines[:i])) + 1
+    depth, end = 0, start
+    for line in text[start:].split('\n'):
+        end += len(line) + 1
+        if line.strip() == 'WINDOW': depth += 1
+        elif line.strip() == 'END':
+            depth -= 1
+            if not depth: return start, end
+    raise AssertionError(name)
+
+def move_window(text, name, down, taller=0):
+    """Move a window down (up if negative) and make it taller, in the menu's own 800 by 600 units."""
+    m = re.search(r'(SCREENRECT = UPPERLEFT: \d+ )(\d+)(,\n[ \t]*BOTTOMRIGHT: \d+ )(\d+)(,\n[^\n]*\n[ \t]*NAME = "%s";)' % re.escape(name), text); assert m, name
+    return text[:m.start()] + m.group(1) + str(int(m.group(2)) + down) + m.group(3) + str(int(m.group(4)) + down + taller) + m.group(5) + text[m.end():]
+
 def package(folder, out, files, text):
     """files: {path inside the archive: text or list of blocks}; text: {label: string} for the patch.str overlay."""
     stage = os.path.join(folder, 'stage'); shutil.rmtree(stage, ignore_errors=True)

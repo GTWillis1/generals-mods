@@ -22,7 +22,8 @@ def archive(mod):
     """The mod's own .big, rebuilt first if anything it is made from is newer."""
     folder = os.path.join(MODKIT, mod); big = os.path.join(folder, '!%s.big' % mod)
     parts = [os.path.join(d, f) for d, _, fs in os.walk(folder) if 'stage' not in d.split(os.sep) and '__pycache__' not in d for f in fs if f.endswith(('.py', '.png'))]
-    parts += [os.path.join(MODKIT, f) for f in ('modkit.py', 'w3dkit.py', 'bigtool.py')] + [os.path.join(GAME, 'INIZH.big')]
+    parts += [os.path.join(MODKIT, f) for f in ('modkit.py', 'mapkit.py', 'missionkit.py', 'w3dkit.py', 'bigtool.py')] + [os.path.join(GAME, 'INIZH.big')]
+    parts += [os.path.join(MODKIT, m, 'build.py') for m in info(mod).get('requires', [])]
     if not os.path.exists(big) or any(os.path.getmtime(p) > os.path.getmtime(big) for p in parts):
         r = subprocess.run([sys.executable, os.path.join(folder, 'build.py')], capture_output=True, text=True)
         if r.returncode: raise SystemExit('Could not build %s:\n%s' % (mod, r.stderr.strip()[-600:]))
@@ -30,13 +31,13 @@ def archive(mod):
 
 def combine(chosen):
     files, owner, texts, eva, tech = {}, {}, [], None, None
-    for mod in chosen:
+    for mod in sorted(chosen, key=mods().index):     # a mod that builds on another one comes after it and replaces its version
         about = info(mod); side = about.get('side')
         for path, data in archive(mod).items():
             if path == TEXT: texts.append(data.strip())
             elif side and path == EVA: eva = add_side('eva', about['base'], side, eva)
             elif side and path == TECH: tech = add_side('tech', about['base'], side, tech)
-            elif path in files and files[path] != data: raise SystemExit("%s and %s can't be used together: both change %s" % (owner[path], mod, path))
+            elif path in files and files[path] != data and owner[path] not in about.get('requires', []): raise SystemExit("%s and %s can't be used together: both change %s" % (owner[path], mod, path))
             else: files[path] = data; owner[path] = mod
     for path, text in ((EVA, eva), (TECH, tech)):
         if text: files[path] = (text.rstrip('\n').replace('\n', '\r\n') + '\r\n').encode('latin-1')
@@ -55,17 +56,19 @@ MAPS, MARK = os.path.expanduser('~/Library/Application Support/GeneralsX/General
 def missions(chosen):
     """A mission needs its general loaded, so it is only in the game's list while it is ticked. Folders without our mark are never touched."""
     for mod in mods():
-        if info(mod)['kind'] != 'mission': continue
-        name = info(mod)['map']; there = os.path.join(MAPS, name); ours = os.path.exists(os.path.join(there, MARK))
-        if os.path.exists(there) and not ours:
-            if mod in chosen: raise SystemExit('There is already a map called "%s" in %s, and it is not from this launcher.' % (name, MAPS))
-            continue
+        about = info(mod)
+        if about['kind'] not in ('mission', 'campaign'): continue
+        for name in about['maps'] if 'maps' in about else [about['map']]:
+            there = os.path.join(MAPS, name); ours = os.path.exists(os.path.join(there, MARK))
+            if os.path.exists(there) and not ours:
+                if mod in chosen: raise SystemExit('There is already a map called "%s" in %s, and it is not from this launcher.' % (name, MAPS))
+            elif mod in chosen:
+                os.makedirs(there, exist_ok=True)     # marked first, so a build that stops halfway can still be redone or removed
+                open(os.path.join(there, MARK), 'w').write('The mod launcher made this folder and removes it when the mission is unticked.\n')
+            elif ours: shutil.rmtree(there)
         if mod in chosen:
-            os.makedirs(there, exist_ok=True)     # marked first, so a build that stops halfway can still be redone or removed
-            open(os.path.join(there, MARK), 'w').write('The mod launcher made this folder and removes it when the mission is unticked.\n')
-            r = subprocess.run([sys.executable, os.path.join(MODKIT, mod, 'build.py'), MAPS], capture_output=True, text=True)
+            r = subprocess.run([sys.executable, os.path.join(MODKIT, mod, 'build.py')] + ['--maps'] * (about['kind'] == 'campaign') + [MAPS], capture_output=True, text=True)
             if r.returncode: raise SystemExit('Could not build %s:\n%s' % (mod, r.stderr.strip()[-600:]))
-        elif ours: shutil.rmtree(there)
 
 def readme():
     out = []

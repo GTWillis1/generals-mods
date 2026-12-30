@@ -15,7 +15,7 @@ index a76b387..074e8c2 100644
  	Real factionModifier = 1 + player->getProductionCostChangePercent( getName() );
  	factionModifier *= player->getProductionCostChangeBasedOnKindOf( m_kindof );
 diff --git a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
-index 89be40b..ad4dfb1 100644
+index 89be40b..cdcc580 100644
 --- a/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 +++ b/Core/GameEngine/Source/GameClient/GUI/LoadScreen.cpp
 @@ -477,6 +477,22 @@ void SinglePlayerLoadScreen::init( GameInfo *game )
@@ -41,7 +41,22 @@ index 89be40b..ad4dfb1 100644
  		return;
  	}
  
-@@ -1326,7 +1342,12 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
+@@ -679,6 +695,14 @@ void SinglePlayerLoadScreen::update( Int percent )
+ 	GadgetProgressBarSetProgress(m_progressBar, percent);
+ 	GadgetStaticTextSetText(m_percent, per);
+ 
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++	extern Bool g_modSelfTestPicture;		// the automated check wants to see this screen
++	static Int lastPercent = 0;
++	if (lastPercent < 40 && percent >= 40 && getenv( "GX_SELFTEST_CAMPAIGN" ))
++		g_modSelfTestPicture = TRUE;
++	lastPercent = percent;
++#endif
++
+ 	// Do this last!
+ 	LoadScreen::update( percent );
+ }
+@@ -1326,7 +1350,12 @@ void MultiPlayerLoadScreen::init( GameInfo *game )
  		else if (pt->getName() == "FactionObserver")
  			portrait = nullptr;
  		else
@@ -55,7 +70,7 @@ index 89be40b..ad4dfb1 100644
  
  		localName = pt->getDisplayName();
  	}
-@@ -1597,7 +1618,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
+@@ -1597,7 +1626,12 @@ GameSlot *lSlot = game->getSlot(game->getLocalSlotNum());
  		else if (pt->getName() == "FactionObserver")
  			portrait = nullptr;
  		else
@@ -83,7 +98,7 @@ index e1c466c..142561d 100644
  		if (result.m_decal)
  		{
 diff --git a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
-index 7d54f61..47c937c 100644
+index 7d54f61..1315862 100644
 --- a/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
 +++ b/Core/GameEngineDevice/Source/W3DDevice/GameClient/W3DDisplay.cpp
 @@ -2173,6 +2173,10 @@ void W3DDisplay::step()
@@ -97,7 +112,21 @@ index 7d54f61..47c937c 100644
  // W3DDisplay::draw ===========================================================
  /** Draw the entire W3D Display */
  //=============================================================================
-@@ -2490,6 +2494,14 @@ AGAIN:
+@@ -2373,6 +2377,13 @@ AGAIN:
+ 					TheInGameUI->draw();
+ 					if( TheMouse )
+ 						TheMouse->draw();	//keep applying the current cursor style so it remains hidden if needed.
++#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
++					if (g_modSelfTestPicture)
++					{
++						g_modSelfTestPicture = FALSE;
++						takeScreenShot( SCREENSHOT_JPEG, DEFAULT_JPEG_QUALITY );
++					}
++#endif
+ 					WW3D::End_Render();
+ 					continue;
+ 				}
+@@ -2490,6 +2501,14 @@ AGAIN:
  				}
  #endif
  				// render is all done!
@@ -1775,10 +1804,10 @@ index 0000000..ba87c40
 +#endif // _ALLOW_DEBUG_CHEATS_IN_RELEASE
 diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
 new file mode 100644
-index 0000000..3b4c547
+index 0000000..cb40089
 --- /dev/null
 +++ b/GeneralsMD/Code/GameEngine/Source/GameClient/GUI/ModSelfTest.cpp
-@@ -0,0 +1,1427 @@
+@@ -0,0 +1,1446 @@
 +// FILE: ModSelfTest.cpp ///////////////////////////////////////////////////////////////////////////
 +// Local mod: automated skirmish that exercises a mod general, normally run with -headless.
 +// Does nothing unless GX_SELFTEST is set, e.g. GX_SELFTEST=FactionAmericaDroneGeneral:Dron_
@@ -1786,6 +1815,7 @@ index 0000000..3b4c547
 +
 +#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 +
++#include "GameClient/Mouse.h"
 +#include "GameClient/CheatPanel.h"
 +
 +#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
@@ -2479,6 +2509,8 @@ index 0000000..3b4c547
 +	static UnsignedInt nextReport = 0, lookUntil = 0, endingSince = 0;
 +	static Coord3D lookAt;
 +	static const std::vector<std::string> steps = splitList( getenv( "GX_SELFTEST_STEPS" ) );
++	if (!wait && !TheGlobalData->m_headless && !windowNamed( "MainMenu.wnd:MainMenuParent" ))
++		return;		// the map behind the menu is still loading
 +	if (++wait < 20)
 +		return;
 +	if (wait == 20)
@@ -2497,6 +2529,8 @@ index 0000000..3b4c547
 +			return;
 +		}
 +		const char *level = getenv( "GX_SELFTEST_LEVEL" );
++		if (TheGameLogic->isInGame())
++			TheGameLogic->clearGameData();		// the battle behind the menu counts as a game
 +		TheWritableGlobalData->m_pendingFile = found;
 +		GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
 +		msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
@@ -2574,7 +2608,8 @@ index 0000000..3b4c547
 +		else if (what == "picture")
 +		{
 +			const Coord3D at = TheTacticalView->getPosition();
-+			REPORT( "camera at %d,%d", (int)at.x, (int)at.y );
++			const ICoord2D mouse = TheMouse->getMouseStatus()->pos;
++			REPORT( "camera at %d,%d, pointer at %d,%d", (int)at.x, (int)at.y, (int)mouse.x, (int)mouse.y );
 +			picture();
 +		}
 +		else if (what == "save")
@@ -2725,9 +2760,21 @@ index 0000000..3b4c547
 +	static int wait = 0, quiet = 0, missions = 0;
 +	static UnsignedInt wonAt = 0;
 +	static Bool overlay = FALSE;
-+	GameWindow *menu = windowNamed( "MainMenu.wnd:MainMenuParent" );
-+	++wait;
 +	const Bool noMenus = TheGlobalData->m_headless;		// without a window there are no buttons, so do what they do
++	GameWindow *menu = windowNamed( "MainMenu.wnd:MainMenuParent" );
++	static time_t lastBeat = 0;
++	static int beats = 0;
++	++beats;
++	if (!noMenus && time( nullptr ) >= lastBeat + 10)		// a covered window runs very slowly, so say how fast this one goes
++	{
++		if (lastBeat)
++			REPORT( "%d ticks in %d s, in front=%d, paused=%d, frame %d", beats, (int)(time( nullptr ) - lastBeat), (int)TheGameEngine->isActive(), (int)TheGameLogic->isGamePaused(), (int)TheGameLogic->getFrame() );
++		lastBeat = time( nullptr );
++		beats = 0;
++	}
++	if (!noMenus && !menu && !wait)
++		return;		// the intro is still playing
++	++wait;
 +	if (noMenus && wait == 40)
 +	{
 +		TheCampaignManager->setCampaign( strncmp( getenv( "GX_SELFTEST_CAMPAIGN" ), "Button", 6 ) ? getenv( "GX_SELFTEST_CAMPAIGN" ) : getenv( "GX_SELFTEST_CAMPAIGN" ) + 6 );
@@ -2799,13 +2846,14 @@ index 0000000..3b4c547
 +		return;
 +	}
 +	GameWindow *next = windowNamed( "ScoreScreen.wnd:ButtonContinue" ), *score = windowNamed( "ScoreScreen.wnd:ParentScoreScreen" );
++	if (quiet == 190 && next)
++		picture();		// before the button is pressed, which clears the screen
 +	if (++quiet == 200 && next && score && !next->winIsHidden())
 +	{
 +		REPORT( "score screen after mission %d: button '%ls', next map %s, experience kept %d", missions, next->winGetText().str(), TheCampaignManager->getCurrentMap().str(), (int)TheCampaignManager->getRankPoints() );
 +		wonAt = 0;
 +		if (TheCampaignManager->getCurrentMap().isEmpty())
 +			REPORT( "campaign over after %d missions", missions );
-+		picture();
 +		TheWindowManager->winSendSystemMsg( score, GBM_SELECTED, (WindowMsgData)next, next->winGetWindowId() );
 +	}
 +	if (quiet > 1500)
